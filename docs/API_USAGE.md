@@ -170,7 +170,7 @@ curl -sS http://127.0.0.1:8080/anthropic/v1/messages \
   -H "anthropic-version: 2023-06-01" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "anthropic/claude-3-5-sonnet-latest",
+    "model": "anthropic/claude-sonnet-5-5",
     "max_tokens": 256,
     "messages": [
       { "role": "user", "content": "Explain this gateway in one paragraph." }

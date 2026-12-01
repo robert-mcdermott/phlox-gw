@@ -382,7 +382,7 @@ Important fields:
 - `Input cost` and `Output cost`: USD per 1 million tokens.
 - `Streaming`: whether the route should be advertised for streaming.
 - `Fallback routes`: ordered backup routes to try on provider failure.
-- `Weighted routes`: traffic split entries such as `openai/gpt-4o-mini 80`.
+- `Weighted routes`: traffic split entries such as `openai/gpt-5.5 80`.
 
 Example route:
 
@@ -456,7 +456,7 @@ curl -sS http://127.0.0.1:8080/anthropic/v1/messages \
   -H "anthropic-version: 2023-06-01" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "anthropic/claude-3-5-sonnet-latest",
+    "model": "anthropic/claude-sonnet-5-5",
     "max_tokens": 256,
     "messages": [
       { "role": "user", "content": "Summarize this gateway." }

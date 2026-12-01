@@ -45,7 +45,7 @@ normally end at `/v1`.
 | Type | OpenAI-compatible (`openai`) |
 | Base URL | `https://api.openai.com/v1` |
 | API key | An OpenAI API key, or an env var reference such as `OPENAI_API_KEY` |
-| Model: upstream model id | The model name, for example `gpt-4o` or `gpt-5.5` |
+| Model: upstream model id | The model name, for example `gpt-5.5` |
 
 Common OpenAI-compatible services and their base URLs:
 
@@ -104,7 +104,7 @@ for Azure OpenAI deployments.
 | Base URL | `https://myresource.openai.azure.com` — the resource endpoint only, with any path dropped |
 | API version | Optional, for example `2024-12-01-preview`; blank uses `2024-10-21` |
 | API key | The Azure OpenAI resource's API key, or an env var reference |
-| Model: upstream model id | The **deployment name** (for example `gpt-4o` or whatever you named the deployment), not the underlying model name |
+| Model: upstream model id | The **deployment name** (for example `gpt-5.5` or whatever you named the deployment), not the underlying model name |
 
 Both values come from the deployment's details page in the Azure portal / Foundry: the
 endpoint URL supplies the base URL (drop everything after the host), and the key is shown
@@ -127,7 +127,7 @@ their own provider type.
 | Type | Azure Anthropic (Foundry) (`azure-anthropic`) |
 | Base URL | `https://myresource.services.ai.azure.com/anthropic` — the `/anthropic` suffix is required; without it Azure returns 404 |
 | API key | The Claude deployment's API key, or an env var reference |
-| Model: upstream model id | The deployment name, for example `claude-sonnet-5` |
+| Model: upstream model id | The deployment name, for example `claude-sonnet-5-5` |
 
 Phlox-GW appends `/v1/messages` and calls the deployment through the Anthropic Messages
 API, so these routes support the same pass-through and streaming behavior as any

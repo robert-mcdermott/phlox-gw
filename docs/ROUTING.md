@@ -20,9 +20,9 @@ The upstream model id is the model name Phlox-GW sends to that provider after ro
 Examples:
 
 - `gemma4:31b-cloud`
-- `gpt-4o-mini`
-- `claude-3-5-sonnet-20241022`
-- `anthropic.claude-3-5-sonnet-20241022-v2:0`
+- `gpt-5.5`
+- `claude-sonnet-5-5`
+- `us.anthropic.claude-sonnet-4-6`
 
 ### Route ID
 
@@ -68,7 +68,7 @@ by an open health circuit. Enter one route id per line, in priority order.
 Example:
 
 ```text
-openai/gpt-4o-mini
+openai/gpt-5.5
 local-vllm/llama-3.1-8b
 local-ollama/gemma4:31b-cloud
 ```
@@ -91,18 +91,18 @@ positive integer weight per line.
 Example:
 
 ```text
-openai/gpt-4o-mini 80
+openai/gpt-5.5 80
 local-vllm/llama-3.1-8b 20
 ```
 
 The weights are relative. In this example, roughly 80 percent of requests select
-`openai/gpt-4o-mini` first, and roughly 20 percent select `local-vllm/llama-3.1-8b`
+`openai/gpt-5.5` first, and roughly 20 percent select `local-vllm/llama-3.1-8b`
 first.
 
 Equivalent `=` syntax is also accepted:
 
 ```text
-openai/gpt-4o-mini=80
+openai/gpt-5.5=80
 local-vllm/llama-3.1-8b=20
 ```
 
@@ -150,7 +150,7 @@ Use fallback routes when one primary route should have ordered backups.
 ```text
 Route id: chat/default
 Fallback routes:
-openai/gpt-4o-mini
+openai/gpt-5.5
 local-vllm/llama-3.1-8b
 ```
 
@@ -162,10 +162,10 @@ backends.
 ```text
 Route id: chat/default
 Weighted routes:
-openai/gpt-4o-mini 80
+openai/gpt-5.5 80
 local-vllm/llama-3.1-8b 20
 Fallback routes:
-openai/gpt-4o-mini
+openai/gpt-5.5
 local-vllm/llama-3.1-8b
 local-ollama/gemma4:31b-cloud
 ```
