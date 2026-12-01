@@ -31,6 +31,17 @@ fi
 SESSION_SECRET="$(< "$SESSION_SECRET_FILE")"
 SIGNING_KEY_FILE="${PHLOX_GW_CONFIG_SIGNING_KEY_FILE:-"$DEMO_DIR/phlox-gw-signing-key.json"}"
 
+# Every node must share the key that encrypts stored provider credentials.
+SECRETS_KEY_FILE="${PHLOX_GW_SECRETS_KEY_FILE:-"$DEMO_DIR/phlox-gw-secrets.key"}"
+if [[ ! -f "$SECRETS_KEY_FILE" ]]; then
+  umask 077
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -base64 32 > "$SECRETS_KEY_FILE"
+  else
+    head -c 32 /dev/urandom | base64 > "$SECRETS_KEY_FILE"
+  fi
+fi
+
 detect_binary() {
   if [[ -n "${PHLOX_GW_BINARY:-}" ]]; then
     printf '%s\n' "$PHLOX_GW_BINARY"
@@ -81,6 +92,7 @@ for i in $(seq 1 "$NODES"); do
     PHLOX_GW_DATA_DIR="$node_dir" \
     PHLOX_GW_SESSION_SECRET="$SESSION_SECRET" \
     PHLOX_GW_CONFIG_SIGNING_KEY_FILE="$SIGNING_KEY_FILE" \
+    PHLOX_GW_SECRETS_KEY_FILE="$SECRETS_KEY_FILE" \
     "$BINARY" > "$log_file" 2>&1 &
   pid=$!
   PIDS+=("$pid")

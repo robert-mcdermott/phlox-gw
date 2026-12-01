@@ -238,13 +238,14 @@ export PHLOX_GW_DATABASE_URL="postgres://phlox_gw:<password>@db.example.com:5432
 ./phlox-gw
 ```
 
-To run multiple nodes, use explicit cluster mode and the same session secret on every
-node:
+To run multiple nodes, use explicit cluster mode with the same session secret and the same
+secrets key on every node:
 
 ```bash
 export PHLOX_GW_DEPLOYMENT_MODE=cluster-postgres
 export PHLOX_GW_DATABASE_URL="postgres://phlox_gw:<password>@db.example.com:5432/phlox_gw?sslmode=require"
 export PHLOX_GW_SESSION_SECRET="<same-long-random-secret-on-every-node>"
+export PHLOX_GW_SECRETS_KEY_FILE="/var/lib/phlox-gw/shared/phlox-gw-secrets.key"
 export PHLOX_GW_INSTANCE_ID="node-1"
 
 ./phlox-gw
@@ -359,10 +360,12 @@ Provider rows describe where Phlox-GW sends requests after model routing.
 | `google` | blank | Google Gemini with AI Studio API keys; blank defaults to Google's OpenAI-compatible endpoint. |
 | `bedrock` | blank | Calls Bedrock in the configured AWS region using one of three authentication methods. |
 
-Provider API keys can be stored directly for local testing, but production deployments
-should prefer environment variable references. For example, set `api_key_env` to
-`OPENAI_API_KEY` and run the gateway with that environment variable set. Stored secrets
-are write-only in the admin UI and are never returned to the browser.
+Provider API keys can be stored directly or referenced through an environment variable.
+For example, set `api_key_env` to `OPENAI_API_KEY` and run the gateway with that
+environment variable set. Stored secrets are write-only in the admin UI, are never
+returned to the browser, and are encrypted in the database with a key kept outside it. See
+[Provider Credential Encryption](docs/OPERATIONS.md#provider-credential-encryption) for key
+handling, backup, and rotation.
 
 The [Provider Setup Guide](docs/PROVIDERS.md) has a field-by-field table for every
 provider type — OpenAI-compatible services (including Ollama, vLLM, LM Studio,
@@ -480,6 +483,7 @@ Core environment variables:
 | `PHLOX_GW_DEPLOYMENT_MODE` | `single-sqlite`, or `single-postgres` when `PHLOX_GW_DATABASE_URL` is set | Deployment mode. Supports `single-sqlite`, `single-postgres`, and `cluster-postgres`. |
 | `PHLOX_GW_INSTANCE_ID` | derived from hostname and process id | Node identity shown in logs and Admin -> Cluster. Set a stable value in cluster mode. |
 | `PHLOX_GW_CONFIG_SIGNING_KEY_FILE` | `<PHLOX_GW_DATA_DIR>/phlox-gw-signing-key.json` | Optional shared Ed25519 signing key file for signed admin config exports. In cluster mode, mount the same file on every node. |
+| `PHLOX_GW_SECRETS_KEY_FILE` | `<PHLOX_GW_DATA_DIR>/phlox-gw-secrets.key` | Key file that encrypts provider credentials stored in the database. Generated on first start for a single node; cluster nodes must share one. `PHLOX_GW_SECRETS_KEY` supplies the key directly instead. |
 | `PHLOX_GW_TRUSTED_PROXIES` | empty | Reverse proxy addresses or CIDR ranges whose `X-Forwarded-For` and `X-Real-IP` headers are honored for audit and request log client IPs. Forwarding headers from any other peer are ignored. |
 
 Database settings:

@@ -131,7 +131,7 @@ func (s *Store) ResolveModelByID(ctx context.Context, id string, requireEnabled 
 	if requireEnabled {
 		query += ` AND m.enabled = 1 AND p.enabled = 1`
 	}
-	return scanRoutedModel(s.queryRow(ctx, query, id))
+	return s.scanRoutedModel(s.queryRow(ctx, query, id))
 }
 
 func (s *Store) ResolveModel(ctx context.Context, requested string) (RoutedModel, error) {
@@ -150,7 +150,7 @@ func (s *Store) ResolveModel(ctx context.Context, requested string) (RoutedModel
 		defer rows.Close()
 		var matches []RoutedModel
 		for rows.Next() {
-			rm, err := scanRoutedModel(rows)
+			rm, err := s.scanRoutedModel(rows)
 			if err != nil {
 				return RoutedModel{}, err
 			}
@@ -164,7 +164,7 @@ func (s *Store) ResolveModel(ctx context.Context, requested string) (RoutedModel
 		}
 		return matches[0], nil
 	}
-	return scanRoutedModel(row)
+	return s.scanRoutedModel(row)
 }
 
 func (s *Store) ResolveModelCandidates(ctx context.Context, requested string) ([]RoutedModel, error) {
@@ -225,7 +225,20 @@ const routedModelQuery = `
 	FROM models m
 	JOIN providers p ON p.id = m.provider_id`
 
-func scanRoutedModel(row scanner) (RoutedModel, error) {
+// scanRoutedModel reads a joined model and provider row and decrypts the
+// provider's stored credentials.
+func (s *Store) scanRoutedModel(row scanner) (RoutedModel, error) {
+	rm, err := scanRoutedModelRow(row)
+	if err != nil {
+		return RoutedModel{}, err
+	}
+	if err := s.openProvider(&rm.Provider); err != nil {
+		return RoutedModel{}, err
+	}
+	return rm, nil
+}
+
+func scanRoutedModelRow(row scanner) (RoutedModel, error) {
 	var m Model
 	var p Provider
 	var mStreaming, mEnabled, mHealthRouting, pEnabled int

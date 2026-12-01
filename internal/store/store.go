@@ -9,6 +9,7 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/robert-mcdermott/phlox-gw/internal/secrets"
 	_ "modernc.org/sqlite"
 )
 
@@ -18,6 +19,9 @@ var ErrConflict = errors.New("conflict")
 type Store struct {
 	db      *sql.DB
 	dialect sqlDialect
+	// secrets encrypts provider credentials at rest. It is nil until
+	// SetSecretBox is called, in which case credentials are stored as given.
+	secrets *secrets.Box
 }
 
 type OpenOptions struct {

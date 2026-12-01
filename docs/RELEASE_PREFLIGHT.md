@@ -733,8 +733,8 @@ should remain visible so public expectations are accurate:
   complete and the next priced request is blocked.
 - TPM enforcement uses completed ledger entries, so the request crossing the threshold
   can complete.
-- Directly stored provider credentials are not encrypted at rest; environment references
-  are preferred until external secret backends are implemented.
+- Directly stored provider credentials are encrypted at rest as of 2026-12-01, under a key
+  held outside the database. External secret backends are not yet implemented.
 - TLS is terminated by an external reverse proxy or load balancer.
 - SQLite is a single-process deployment backend and must not be shared by multiple nodes.
 - Google Vertex AI, the OpenAI Responses API, embeddings, official containers, Kubernetes

@@ -162,6 +162,15 @@ Phlox-GW may also create an Ed25519 signing key used for admin configuration exp
 Protect this file like other instance secrets. It contains the private key used to sign
 future configuration exports from the same gateway instance.
 
+Provider credentials stored in the database are encrypted with a key kept in a third file:
+
+```text
+<PHLOX_GW_DATA_DIR>/phlox-gw-secrets.key
+```
+
+See [Provider Credential Encryption](#provider-credential-encryption) for how it is created,
+backed up, and rotated.
+
 ## Signed Configuration Export
 
 Administrators can download a signed JSON configuration bundle from
@@ -258,6 +267,10 @@ data.
 | `PHLOX_GW_DEPLOYMENT_MODE` | inferred | No | Deployment mode: `single-sqlite`, `single-postgres`, or `cluster-postgres`. |
 | `PHLOX_GW_INSTANCE_ID` | hostname plus process id | Cluster | Stable node identity shown in logs and Admin -> Cluster. |
 | `PHLOX_GW_CONFIG_SIGNING_KEY_FILE` | `<PHLOX_GW_DATA_DIR>/phlox-gw-signing-key.json` | Cluster recommended | Shared Ed25519 signing key file for signed config exports. Mount the same file on every node. |
+| `PHLOX_GW_SECRETS_KEY_FILE` | `<PHLOX_GW_DATA_DIR>/phlox-gw-secrets.key` | Cluster, unless `PHLOX_GW_SECRETS_KEY` is set | File holding the key that encrypts stored provider credentials. Generated on first start in single-node modes. See [Provider Credential Encryption](#provider-credential-encryption). |
+| `PHLOX_GW_SECRETS_KEY` | empty | No | The same key supplied directly, as base64 or hex for 32 bytes. Takes precedence over the key file. |
+| `PHLOX_GW_SECRETS_KEY_PREVIOUS` | empty | During rotation | Space or comma separated older keys that can still decrypt stored credentials. |
+| `PHLOX_GW_SECRETS_DISCARD_UNREADABLE` | `false` | No | Recovery switch: clears stored credentials that cannot be decrypted instead of refusing to start. |
 | `PHLOX_GW_TRUSTED_PROXIES` | empty | Behind a proxy | Space or comma separated IP addresses and CIDR ranges of reverse proxies and load balancers whose `X-Forwarded-For` and `X-Real-IP` headers are honored. See [Reverse Proxy And TLS](#reverse-proxy-and-tls). |
 
 The development session secret changes each process start. Users may be logged out after a
@@ -339,6 +352,8 @@ Cluster mode requires:
 - `PHLOX_GW_DEPLOYMENT_MODE=cluster-postgres`
 - `PHLOX_GW_DATABASE_URL` pointing to Postgres
 - the same stable `PHLOX_GW_SESSION_SECRET` on every node
+- the same secrets key on every node, through `PHLOX_GW_SECRETS_KEY` or a shared
+  `PHLOX_GW_SECRETS_KEY_FILE`
 - provider/API environment variables available on every node
 - a stable `PHLOX_GW_INSTANCE_ID` per node
 
@@ -350,6 +365,7 @@ export PHLOX_GW_DATABASE_URL="postgres://phlox_gw:<password>@db.example.com:5432
 export PHLOX_GW_SESSION_SECRET="<same-long-random-secret-on-every-node>"
 export PHLOX_GW_INSTANCE_ID="phlox-gw-1"
 export PHLOX_GW_CONFIG_SIGNING_KEY_FILE="/var/lib/phlox-gw/shared/phlox-gw-signing-key.json"
+export PHLOX_GW_SECRETS_KEY_FILE="/var/lib/phlox-gw/shared/phlox-gw-secrets.key"
 export PHLOX_GW_DB_MAX_OPEN_CONNS=25
 export PHLOX_GW_DB_MAX_IDLE_CONNS=25
 export PHLOX_GW_DB_CONN_MAX_LIFETIME=30m
@@ -615,9 +631,71 @@ Claude in Azure AI Foundry, Google Gemini, and AWS Bedrock's three authenticatio
 methods — are in the [Provider Setup Guide](PROVIDERS.md).
 
 Provider API keys can be entered directly or referenced through an environment variable
-set on the gateway host (preferred for production). Stored secrets are write-only in the
-admin UI: they are never returned to the browser, and saving a provider with a blank
-secret field keeps the stored value.
+set on the gateway host. Stored secrets are write-only in the admin UI: they are never
+returned to the browser, and saving a provider with a blank secret field keeps the stored
+value. They are encrypted in the database as described below.
+
+### Provider Credential Encryption
+
+Credentials entered in `Admin -> Providers` (direct API keys, AWS secret access keys, AWS
+session tokens, and Bedrock API keys) are encrypted with AES-256-GCM before they are
+written to the database. The key is kept outside the database, so a database file, dump,
+or backup on its own does not expose provider credentials. Each encrypted value is bound
+to its provider and field, so it cannot be copied to another provider and still decrypt.
+
+This protects against exposure of the database alone. It does not protect against someone
+who can read both the database and the key, such as an attacker with full access to the
+gateway host. Environment variable references (`api_key_env`) and the AWS credential chain
+keep the credential out of the database entirely and remain a good choice.
+
+**Where the key comes from**
+
+1. `PHLOX_GW_SECRETS_KEY`, if set: 32 bytes as base64 or 64 hex characters.
+2. Otherwise the file named by `PHLOX_GW_SECRETS_KEY_FILE`, which defaults to
+   `<PHLOX_GW_DATA_DIR>/phlox-gw-secrets.key`.
+3. In `single-sqlite` and `single-postgres` modes, a missing key file is generated on
+   first start with owner-only permissions.
+4. In `cluster-postgres` mode a missing key is a startup error, because every node must
+   use the same key. Create one and give it to every node:
+
+   ```bash
+   openssl rand -base64 32 > /var/lib/phlox-gw/shared/phlox-gw-secrets.key
+   chmod 600 /var/lib/phlox-gw/shared/phlox-gw-secrets.key
+   ```
+
+At startup the gateway encrypts any credentials that are still stored as plaintext and
+confirms that every stored credential can be decrypted. The log line
+`provider credential encryption enabled` reports the key ID in use and how many values were
+encrypted or re-encrypted. The key ID is a short fingerprint, not the key.
+
+**Back up the key separately from the database.** Without it, stored provider credentials
+cannot be recovered and must be entered again. Storing the key next to the database backup
+defeats the purpose of encrypting.
+
+**Rotating the key**
+
+1. Generate a new key.
+2. Set it as `PHLOX_GW_SECRETS_KEY` or write it to the key file, and put the old key in
+   `PHLOX_GW_SECRETS_KEY_PREVIOUS`.
+3. Restart. Every stored credential is re-encrypted with the new key; the log reports the
+   count as `rekeyed`. In a cluster, give all nodes the new configuration and restart them
+   together.
+4. Remove `PHLOX_GW_SECRETS_KEY_PREVIOUS` and restart once more.
+
+**If the key is lost**
+
+The gateway refuses to start when a stored credential cannot be decrypted, and the error
+names the provider and field. Restore the original key if you can. If it is gone, start
+once with `PHLOX_GW_SECRETS_DISCARD_UNREADABLE=true`: the unreadable credentials are cleared
+and listed in the log, everything else about each provider is kept, and you can enter the
+credentials again in `Admin -> Providers`. Remove the variable afterwards.
+
+**Upgrading from v0.1.0**
+
+Existing plaintext credentials are encrypted on the first start of the new version; no
+action is needed for a single node beyond backing up the generated key file. A cluster must
+be given a shared key before it will start, and all nodes must be upgraded together,
+because a node still running v0.1.0 cannot read encrypted credentials.
 
 ## Model Configuration
 
@@ -966,19 +1044,23 @@ For simple deployments:
 2. Copy `phlox-gw.db` to backup storage.
 3. Start Phlox-GW.
 
+Back up `phlox-gw-secrets.key` once, to a different location from the database backups.
+It is needed to read provider credentials out of any restored database.
+
 For higher uptime environments, use SQLite backup tooling appropriate for your platform.
 Always test restore into a separate data directory before relying on a backup process.
 
 Restore:
 
 1. Stop Phlox-GW.
-2. Replace `phlox-gw.db` in the configured data directory.
+2. Replace `phlox-gw.db` in the configured data directory, and make sure the
+   `phlox-gw-secrets.key` that was in use when the backup was taken is present.
 3. Start Phlox-GW.
 4. Check `/api/health` and sign in as an admin.
 
 ## Upgrade
 
-1. Back up `phlox-gw.db`.
+1. Back up `phlox-gw.db` and, separately, `phlox-gw-secrets.key` if it exists.
 2. Stop the running process.
 3. Replace the binary.
 4. Start the process.

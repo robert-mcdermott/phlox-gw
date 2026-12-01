@@ -17,6 +17,7 @@ import (
 	"github.com/robert-mcdermott/phlox-gw/internal/auth"
 	"github.com/robert-mcdermott/phlox-gw/internal/config"
 	"github.com/robert-mcdermott/phlox-gw/internal/httpapi"
+	"github.com/robert-mcdermott/phlox-gw/internal/secrets"
 	"github.com/robert-mcdermott/phlox-gw/internal/store"
 	"github.com/robert-mcdermott/phlox-gw/internal/telemetry"
 )
@@ -48,6 +49,11 @@ func main() {
 		os.Exit(1)
 	}
 	defer db.Close()
+
+	if err := protectProviderSecrets(db, cfg, logger); err != nil {
+		logger.Error("protect stored provider credentials", "error", err)
+		os.Exit(1)
+	}
 
 	temporaryPassword, err := auth.NewTemporaryPassword()
 	if err != nil {
@@ -155,4 +161,38 @@ func databaseLogTarget(cfg config.Config) string {
 		return "postgres"
 	}
 	return cfg.DBPath
+}
+
+// protectProviderSecrets loads the secrets key and brings every stored
+// provider credential under it before the gateway serves traffic.
+func protectProviderSecrets(db *store.Store, cfg config.Config, logger *slog.Logger) error {
+	box, source, err := secrets.Resolve(secrets.Options{
+		Key:          cfg.Secrets.Key,
+		KeyFile:      cfg.Secrets.KeyFile,
+		PreviousKeys: cfg.Secrets.PreviousKeys,
+		// Nodes sharing one database must share one key, so a cluster node
+		// never generates its own.
+		AllowCreate: cfg.Deployment.Mode != "cluster-postgres",
+	})
+	if err != nil {
+		return err
+	}
+	db.SetSecretBox(box)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	result, err := db.ProtectStoredSecrets(ctx, cfg.Secrets.DiscardUnreadable)
+	if err != nil {
+		return fmt.Errorf("%w; restore the original key with PHLOX_GW_SECRETS_KEY or PHLOX_GW_SECRETS_KEY_FILE, add it to PHLOX_GW_SECRETS_KEY_PREVIOUS if the key was rotated, or set PHLOX_GW_SECRETS_DISCARD_UNREADABLE=true to clear the unreadable credentials and enter them again", err)
+	}
+	logger.Info("provider credential encryption enabled", "key_id", box.CurrentKeyID(), "key_source", source.Kind, "encrypted", result.Encrypted, "rekeyed", result.Rekeyed)
+	if source.Kind == "generated" {
+		logger.Warn("generated a new secrets key file; back it up separately from the database, because stored provider credentials cannot be read without it", "path", source.KeyFile)
+	}
+	for _, item := range result.Discarded {
+		logger.Warn("cleared a stored provider credential that could not be decrypted; enter it again in Admin -> Providers", "credential", item)
+	}
+	if cfg.Secrets.DiscardUnreadable {
+		logger.Warn("PHLOX_GW_SECRETS_DISCARD_UNREADABLE is set; remove it once provider credentials have been re-entered")
+	}
+	return nil
 }

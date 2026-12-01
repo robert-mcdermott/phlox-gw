@@ -28,7 +28,8 @@ reference:
 
 Stored secrets (direct API keys, AWS secret keys, session tokens, and Bedrock API keys)
 are write-only in the admin UI: they are never returned to the browser, and saving a
-provider with a blank secret field keeps the stored value. Changing a provider's type or
+provider with a blank secret field keeps the stored value. They are encrypted in the
+database; see [Provider Credential Encryption](OPERATIONS.md#provider-credential-encryption). Changing a provider's type or
 authentication method clears credentials that no longer apply.
 
 After creating a provider and a model, use the model's **Test** button in
