@@ -41,7 +41,9 @@ Read these before upgrading from v0.1.0.
   tokens are recorded in the usage ledger and request log for OpenAI-compatible,
   Anthropic, and Bedrock routes.
 - Optional per-model cache read and cache write prices. When unset, Claude models default
-  to 0.1× and 1.25× the input price and other models are charged the input price.
+  to Anthropic's published rates (cache writes at 1.25× the input price; cache reads at
+  0.1×, or 0.05× and 0.025× on the newer models that are priced lower) and other models
+  are charged the input price.
 - `PHLOX_GW_TRUSTED_PROXIES` to name the reverse proxies whose forwarding headers are
   honored.
 - `POST /api/auth/logout`.

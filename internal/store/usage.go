@@ -559,12 +559,39 @@ type TokenCounts struct {
 	Output     int
 }
 
-// Anthropic prices prompt-cache reads at one tenth of the base input price
-// and five-minute cache writes at 1.25 times it.
+// Anthropic prices five-minute prompt-cache writes at 1.25 times the base
+// input price. Cache reads cost one tenth of the input price on most Claude
+// models and less on the newest ones.
 const (
 	anthropicCacheReadMultiplier  = 0.10
 	anthropicCacheWriteMultiplier = 1.25
 )
+
+// claudeCacheReadMultipliers lists the Claude models whose cache-read price
+// is not the usual one tenth of the input price, matched as a substring of
+// the upstream model ID. These are Anthropic's first-party rates and only
+// supply a default; a price set on the model always takes precedence.
+var claudeCacheReadMultipliers = []struct {
+	modelIDPart string
+	multiplier  float64
+}{
+	{"claude-fable-5-2", 0.025},
+	{"claude-mythos-5-2", 0.025},
+	{"claude-fable-5-1", 0.025},
+	{"claude-mythos-5-1", 0.025},
+	{"claude-opus-5-5", 0.05},
+	{"claude-sonnet-5-5", 0.05},
+}
+
+func claudeCacheReadMultiplier(modelID string) float64 {
+	modelID = strings.ToLower(modelID)
+	for _, entry := range claudeCacheReadMultipliers {
+		if strings.Contains(modelID, entry.modelIDPart) {
+			return entry.multiplier
+		}
+	}
+	return anthropicCacheReadMultiplier
+}
 
 // CachePricing returns the per-million prices applied to cache-read and
 // cache-write input tokens. A price set on the model always wins. When it is
@@ -574,7 +601,7 @@ func CachePricing(route RoutedModel) (read, write float64) {
 	m := route.Model
 	read, write = m.InputCostPerMillion, m.InputCostPerMillion
 	if usesAnthropicCachePricing(route) {
-		read = m.InputCostPerMillion * anthropicCacheReadMultiplier
+		read = m.InputCostPerMillion * claudeCacheReadMultiplier(m.ModelID)
 		write = m.InputCostPerMillion * anthropicCacheWriteMultiplier
 	}
 	if m.CacheReadCostPerMillion != nil {

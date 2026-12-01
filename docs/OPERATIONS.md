@@ -726,15 +726,31 @@ optional per-model fields, both in USD per 1 million tokens:
 
 | Field | Applies to | When left blank |
 | --- | --- | --- |
-| Cache read cost | Input tokens served from the provider's prompt cache | Claude models: 0.1 × the input price. All other models: the input price. |
+| Cache read cost | Input tokens served from the provider's prompt cache | Claude models: 0.1 × the input price, or the lower rate listed below for newer models. All other models: the input price. |
 | Cache write cost | Input tokens written to the prompt cache | Claude models: 1.25 × the input price. All other models: the input price. |
 
 "Claude models" means models on `anthropic` and `azure-anthropic` providers, and Bedrock
 models whose upstream model ID contains `anthropic.`. The Claude defaults follow
-Anthropic's published multipliers for five-minute cache writes. Set the fields explicitly
-when a provider's rates differ, for example one-hour cache writes at 2 × the input price or
-an OpenAI model's cached-input rate. Enter `0` to make cached tokens free; a blank field
-means "use the default".
+Anthropic's first-party rates as published in November 2026: cache writes at 1.25 × the
+input price for the five-minute cache, and cache reads at 0.1 × the input price except for
+these models, which are recognized by their upstream model ID:
+
+| Upstream model ID contains | Default cache read rate |
+| --- | --- |
+| `claude-opus-5-5`, `claude-sonnet-5-5` | 0.05 × the input price |
+| `claude-fable-5-1`, `claude-fable-5-2`, `claude-mythos-5-1`, `claude-mythos-5-2` | 0.025 × the input price |
+
+The defaults are a starting point, not a price list. Set the fields explicitly whenever
+accuracy matters, and always in these cases:
+
+- An Azure AI Foundry deployment whose name does not contain the model ID, because the
+  model cannot be recognized and the 0.1 × default applies.
+- Bedrock and other partner platforms, which set their own prices.
+- One-hour cache writes, which Anthropic bills at 2 × the input price.
+- Any non-Claude model with a cached-input discount.
+- A model released after this version of Phlox-GW.
+
+Enter `0` to make cached tokens free; a blank field means "use the default".
 
 How the ledger counts tokens:
 
