@@ -130,7 +130,7 @@ deployments. Operators may disable it only after confirming an OIDC-mapped admin
 Provider adapters are deliberately thin:
 
 - `openai`: forwards to `{base_url}/chat/completions`. This covers OpenAI, Ollama,
-  OpenRouter, LiteLLM, vLLM, LM Studio, and similar endpoints.
+  OpenRouter, vLLM, LM Studio, and similar endpoints.
 - `anthropic`: forwards to `{base_url}/v1/messages`, preserves Anthropic headers, and
   streams SSE responses through while capturing usage from compatible stream events.
 - `azure-openai`: speaks the OpenAI protocol against Azure OpenAI's per-deployment

@@ -537,7 +537,7 @@ function adminContentView(usage) {
   }
   if (state.adminTab === 'providers') {
     return `
-      ${adminPanel('Add provider', 'server', 'OpenAI-compatible covers Ollama, vLLM, LM Studio, OpenRouter, and LiteLLM. Fields below adapt to the provider type.', `
+      ${adminPanel('Add provider', 'server', 'OpenAI-compatible covers Ollama, vLLM, LM Studio, and OpenRouter. Fields below adapt to the provider type.', `
         <div id="add-provider-form" class="form-stack">
           <div class="form-grid">
             <label class="form-field"><span>Provider id</span><input id="provider-id" placeholder="e.g. local-vllm" /></label>

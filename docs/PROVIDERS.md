@@ -8,7 +8,7 @@ provider type with the exact values to enter in each field.
 
 | Provider type | Typical base URL | Notes |
 | --- | --- | --- |
-| `openai` | `https://api.openai.com/v1` | Also works for OpenRouter, LiteLLM, vLLM, Ollama, LM Studio, and other OpenAI-compatible APIs. |
+| `openai` | `https://api.openai.com/v1` | Also works for OpenRouter, vLLM, Ollama, LM Studio, and other OpenAI-compatible APIs. |
 | `anthropic` | `https://api.anthropic.com` | Phlox-GW appends `/v1/messages`. |
 | `azure-openai` | `https://myresource.openai.azure.com` | Azure OpenAI deployments via the per-deployment data-plane API. |
 | `azure-anthropic` | `https://myresource.services.ai.azure.com/anthropic` | Claude deployments in Azure AI Foundry via the Anthropic Messages API. |
@@ -55,7 +55,6 @@ Common OpenAI-compatible services and their base URLs:
 | vLLM | `http://localhost:8000/v1` | |
 | LM Studio | `http://localhost:1234/v1` | |
 | OpenRouter | `https://openrouter.ai/api/v1` | |
-| LiteLLM | your LiteLLM proxy URL ending in `/v1` | |
 
 ### Reasoning Models
 
