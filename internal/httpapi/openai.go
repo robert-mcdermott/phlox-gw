@@ -17,10 +17,49 @@ import (
 	"github.com/robert-mcdermott/phlox-gw/internal/store"
 )
 
+// tokenUsage is the gateway's provider-neutral token count for one request.
+// Input counts every input token, including CacheRead and CacheWrite, which
+// are the portions served from or written to a provider prompt cache. Output
+// includes Reasoning. Providers report these differently: OpenAI-protocol
+// prompt_tokens already includes cached tokens, while Anthropic and Bedrock
+// report cached tokens separately from input_tokens.
 type tokenUsage struct {
-	Input  int
-	Output int
-	Total  int
+	Input      int
+	Output     int
+	Total      int
+	CacheRead  int
+	CacheWrite int
+	Reasoning  int
+}
+
+// uncachedInput is the input billed at the model's normal input price.
+func (u tokenUsage) uncachedInput() int {
+	return max(u.Input-u.CacheRead-u.CacheWrite, 0)
+}
+
+// openAIUsageObject renders usage in the OpenAI chat-completions shape,
+// including the cached and reasoning token details when present.
+func openAIUsageObject(usage tokenUsage) map[string]any {
+	total := usage.Total
+	if total < usage.Input+usage.Output {
+		total = usage.Input + usage.Output
+	}
+	out := map[string]any{
+		"prompt_tokens":     usage.Input,
+		"completion_tokens": usage.Output,
+		"total_tokens":      total,
+	}
+	if usage.CacheRead > 0 || usage.CacheWrite > 0 {
+		details := map[string]any{"cached_tokens": usage.CacheRead}
+		if usage.CacheWrite > 0 {
+			details["cache_write_tokens"] = usage.CacheWrite
+		}
+		out["prompt_tokens_details"] = details
+	}
+	if usage.Reasoning > 0 {
+		out["completion_tokens_details"] = map[string]any{"reasoning_tokens": usage.Reasoning}
+	}
+	return out
 }
 
 func (s *Server) callOpenAINonStreaming(parent context.Context, route store.RoutedModel, raw map[string]any, timeout time.Duration) upstreamResult {
@@ -429,11 +468,7 @@ func estimateTextTokens(text string) int {
 func openAIUsageBody(usage tokenUsage, streamedBytes int64) []byte {
 	body, _ := json.Marshal(map[string]any{
 		"streamed_bytes": streamedBytes,
-		"usage": map[string]int{
-			"prompt_tokens":     usage.Input,
-			"completion_tokens": usage.Output,
-			"total_tokens":      usage.Total,
-		},
+		"usage":          openAIUsageObject(usage),
 	})
 	return body
 }
@@ -458,7 +493,7 @@ func writeOpenAIStreamDone(w http.ResponseWriter, flusher http.Flusher) (int, er
 	return n, err
 }
 
-func openAIStreamChunk(route store.RoutedModel, id string, created int64, choices []map[string]any, usage map[string]int) map[string]any {
+func openAIStreamChunk(route store.RoutedModel, id string, created int64, choices []map[string]any, usage map[string]any) map[string]any {
 	chunk := map[string]any{
 		"id":      id,
 		"object":  "chat.completion.chunk",
@@ -498,13 +533,39 @@ func openAISSEPayload(line []byte) (string, bool) {
 func parseOpenAIUsage(body []byte) tokenUsage {
 	var resp struct {
 		Usage struct {
-			PromptTokens     int `json:"prompt_tokens"`
-			CompletionTokens int `json:"completion_tokens"`
-			TotalTokens      int `json:"total_tokens"`
+			PromptTokens        int `json:"prompt_tokens"`
+			CompletionTokens    int `json:"completion_tokens"`
+			TotalTokens         int `json:"total_tokens"`
+			PromptTokensDetails struct {
+				CachedTokens     int `json:"cached_tokens"`
+				CacheWriteTokens int `json:"cache_write_tokens"`
+			} `json:"prompt_tokens_details"`
+			CompletionTokensDetails struct {
+				ReasoningTokens int `json:"reasoning_tokens"`
+			} `json:"completion_tokens_details"`
 		} `json:"usage"`
 	}
 	_ = json.Unmarshal(body, &resp)
-	return tokenUsage{Input: resp.Usage.PromptTokens, Output: resp.Usage.CompletionTokens, Total: resp.Usage.TotalTokens}
+	usage := tokenUsage{
+		Input:      resp.Usage.PromptTokens,
+		Output:     resp.Usage.CompletionTokens,
+		Total:      resp.Usage.TotalTokens,
+		CacheRead:  max(resp.Usage.PromptTokensDetails.CachedTokens, 0),
+		CacheWrite: max(resp.Usage.PromptTokensDetails.CacheWriteTokens, 0),
+		Reasoning:  max(resp.Usage.CompletionTokensDetails.ReasoningTokens, 0),
+	}
+	// The details are subsets of the totals. Clamp them so a malformed or
+	// partial upstream report can never price more tokens than were used.
+	if usage.CacheRead > usage.Input {
+		usage.CacheRead = usage.Input
+	}
+	if usage.CacheWrite > usage.Input-usage.CacheRead {
+		usage.CacheWrite = usage.Input - usage.CacheRead
+	}
+	if usage.Reasoning > usage.Output {
+		usage.Reasoning = usage.Output
+	}
+	return usage
 }
 
 // openAIPayloadForUnsupportedParams returns a copy of an OpenAI-protocol

@@ -8,10 +8,144 @@ import (
 )
 
 func TestCostUsesInputAndOutputPricing(t *testing.T) {
-	got := Cost(1_000, 2_000, Model{InputCostPerMillion: 3, OutputCostPerMillion: 15})
+	route := RoutedModel{Model: Model{InputCostPerMillion: 3, OutputCostPerMillion: 15}, Provider: Provider{Type: "openai"}}
+	got := Cost(TokenCounts{Input: 1_000, Output: 2_000}, route)
 	want := 0.033
 	if got != want {
 		t.Fatalf("Cost() = %v, want %v", got, want)
+	}
+}
+
+func TestCostPricesCachedInputTokens(t *testing.T) {
+	price := func(v float64) *float64 { return &v }
+	// 10,000 input tokens: 8,000 read from cache, 1,000 written to cache,
+	// 1,000 uncached. 500 output tokens. Base prices are $3 in, $15 out.
+	tokens := TokenCounts{Input: 10_000, CacheRead: 8_000, CacheWrite: 1_000, Output: 500}
+	tests := []struct {
+		name  string
+		route RoutedModel
+		want  float64
+	}{
+		{
+			name:  "anthropic defaults to published multipliers",
+			route: RoutedModel{Provider: Provider{Type: "anthropic"}, Model: Model{InputCostPerMillion: 3, OutputCostPerMillion: 15}},
+			// 1,000*3 + 8,000*0.30 + 1,000*3.75 + 500*15 = 16,650 per million
+			want: 0.01665,
+		},
+		{
+			name:  "azure anthropic uses the same defaults",
+			route: RoutedModel{Provider: Provider{Type: "azure-anthropic"}, Model: Model{InputCostPerMillion: 3, OutputCostPerMillion: 15}},
+			want:  0.01665,
+		},
+		{
+			name:  "bedrock claude model uses the same defaults",
+			route: RoutedModel{Provider: Provider{Type: "bedrock"}, Model: Model{ModelID: "us.anthropic.claude-sonnet-4-6", InputCostPerMillion: 3, OutputCostPerMillion: 15}},
+			want:  0.01665,
+		},
+		{
+			name:  "bedrock non-claude model charges the input price",
+			route: RoutedModel{Provider: Provider{Type: "bedrock"}, Model: Model{ModelID: "amazon.nova-pro-v1:0", InputCostPerMillion: 3, OutputCostPerMillion: 15}},
+			// 10,000*3 + 500*15 = 37,500 per million
+			want: 0.0375,
+		},
+		{
+			name:  "openai-compatible provider charges the input price by default",
+			route: RoutedModel{Provider: Provider{Type: "openai"}, Model: Model{InputCostPerMillion: 3, OutputCostPerMillion: 15}},
+			want:  0.0375,
+		},
+		{
+			name: "explicit prices override the default",
+			route: RoutedModel{Provider: Provider{Type: "openai"}, Model: Model{
+				InputCostPerMillion: 3, OutputCostPerMillion: 15,
+				CacheReadCostPerMillion: price(0.5), CacheWriteCostPerMillion: price(4),
+			}},
+			// 1,000*3 + 8,000*0.5 + 1,000*4 + 500*15 = 18,500 per million
+			want: 0.0185,
+		},
+		{
+			name: "explicit prices override the anthropic multipliers",
+			route: RoutedModel{Provider: Provider{Type: "anthropic"}, Model: Model{
+				InputCostPerMillion: 3, OutputCostPerMillion: 15,
+				CacheReadCostPerMillion: price(0), CacheWriteCostPerMillion: price(6),
+			}},
+			// 1,000*3 + 8,000*0 + 1,000*6 + 500*15 = 16,500 per million
+			want: 0.0165,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Cost(tokens, tt.route); got != tt.want {
+				t.Fatalf("Cost() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCostNeverPricesMoreInputThanReported(t *testing.T) {
+	route := RoutedModel{Provider: Provider{Type: "openai"}, Model: Model{InputCostPerMillion: 2, OutputCostPerMillion: 0}}
+	// A cache breakdown larger than the input total is clamped to it.
+	got := Cost(TokenCounts{Input: 100, CacheRead: 400}, route)
+	want := 0.0002
+	if got != want {
+		t.Fatalf("Cost() = %v, want %v", got, want)
+	}
+	if got := Cost(TokenCounts{Input: 100, CacheRead: -50, CacheWrite: -50}, route); got != 0.0002 {
+		t.Fatalf("Cost() with negative breakdown = %v, want 0.0002", got)
+	}
+}
+
+func TestModelCachePricesRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	if err := s.CreateProvider(ctx, Provider{ID: "p1", Name: "P1", Type: "openai", BaseURL: "http://p1.test", Enabled: true}); err != nil {
+		t.Fatalf("CreateProvider: %v", err)
+	}
+	model := Model{ID: "m1", ProviderID: "p1", ModelID: "up", Route: "p1/up", InputCostPerMillion: 3, OutputCostPerMillion: 15, Enabled: true}
+	if err := s.CreateModel(ctx, model); err != nil {
+		t.Fatalf("CreateModel: %v", err)
+	}
+	route, err := s.ResolveModel(ctx, "p1/up")
+	if err != nil {
+		t.Fatalf("ResolveModel: %v", err)
+	}
+	if route.Model.CacheReadCostPerMillion != nil || route.Model.CacheWriteCostPerMillion != nil {
+		t.Fatalf("unset cache prices should stay unset, got %#v", route.Model)
+	}
+
+	read, write := 0.0, 3.75
+	model.CacheReadCostPerMillion, model.CacheWriteCostPerMillion = &read, &write
+	if err := s.UpdateModel(ctx, model); err != nil {
+		t.Fatalf("UpdateModel: %v", err)
+	}
+	models, err := s.ListModels(ctx, true)
+	if err != nil {
+		t.Fatalf("ListModels: %v", err)
+	}
+	var stored *Model
+	for i := range models {
+		if models[i].ID == "m1" {
+			stored = &models[i]
+		}
+	}
+	if stored == nil || stored.CacheReadCostPerMillion == nil || *stored.CacheReadCostPerMillion != 0 ||
+		stored.CacheWriteCostPerMillion == nil || *stored.CacheWriteCostPerMillion != 3.75 {
+		t.Fatalf("cache prices were not persisted, including an explicit zero: %#v", stored)
+	}
+
+	model.CacheReadCostPerMillion, model.CacheWriteCostPerMillion = nil, nil
+	if err := s.UpdateModel(ctx, model); err != nil {
+		t.Fatalf("UpdateModel: %v", err)
+	}
+	route, err = s.ResolveModel(ctx, "p1/up")
+	if err != nil {
+		t.Fatalf("ResolveModel: %v", err)
+	}
+	if route.Model.CacheReadCostPerMillion != nil || route.Model.CacheWriteCostPerMillion != nil {
+		t.Fatalf("cache prices should clear back to unset, got %#v", route.Model)
 	}
 }
 

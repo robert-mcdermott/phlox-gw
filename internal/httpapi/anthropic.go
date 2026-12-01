@@ -133,6 +133,23 @@ func providerErrorText(body []byte, fallback string) string {
 	return fallbackString(fallback, string(body))
 }
 
+// anthropicUsageFields is the usage object of the Anthropic Messages API.
+// input_tokens excludes cached tokens, which are reported separately.
+type anthropicUsageFields struct {
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+}
+
+func (f anthropicUsageFields) tokenUsage() tokenUsage {
+	cacheRead := max(f.CacheReadInputTokens, 0)
+	cacheWrite := max(f.CacheCreationInputTokens, 0)
+	input := max(f.InputTokens, 0) + cacheRead + cacheWrite
+	output := max(f.OutputTokens, 0)
+	return tokenUsage{Input: input, Output: output, Total: input + output, CacheRead: cacheRead, CacheWrite: cacheWrite}
+}
+
 func usageFromAnthropicSSELine(line []byte) tokenUsage {
 	text := strings.TrimSpace(string(line))
 	if !strings.HasPrefix(text, "data:") {
@@ -144,60 +161,60 @@ func usageFromAnthropicSSELine(line []byte) tokenUsage {
 	}
 	var event struct {
 		Message struct {
-			Usage struct {
-				InputTokens  int `json:"input_tokens"`
-				OutputTokens int `json:"output_tokens"`
-			} `json:"usage"`
+			Usage anthropicUsageFields `json:"usage"`
 		} `json:"message"`
-		Usage struct {
-			InputTokens  int `json:"input_tokens"`
-			OutputTokens int `json:"output_tokens"`
-			TotalTokens  int `json:"total_tokens"`
-		} `json:"usage"`
+		Usage anthropicUsageFields `json:"usage"`
 	}
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		return tokenUsage{}
 	}
-	usage := tokenUsage{
-		Input:  event.Message.Usage.InputTokens,
-		Output: event.Message.Usage.OutputTokens,
-	}
-	if event.Usage.InputTokens > 0 {
-		usage.Input = event.Usage.InputTokens
-	}
-	if event.Usage.OutputTokens > 0 {
-		usage.Output = event.Usage.OutputTokens
-	}
-	if event.Usage.TotalTokens > 0 {
-		usage.Total = event.Usage.TotalTokens
-	} else if usage.Input > 0 || usage.Output > 0 {
-		usage.Total = usage.Input + usage.Output
-	}
-	return usage
+	// message_start carries usage under "message"; message_delta carries the
+	// running totals at the top level. Later non-zero values win per field.
+	return mergeAnthropicUsage(event.Message.Usage.tokenUsage(), event.Usage.tokenUsage())
 }
 
+// mergeAnthropicUsage folds a later usage report into the current one. Stream
+// events repeat only some fields, so each component is replaced only when the
+// newer event reports a non-zero value for it.
 func mergeAnthropicUsage(current, next tokenUsage) tokenUsage {
-	if next.Input > 0 {
-		current.Input = next.Input
+	uncached := current.uncachedInput()
+	if n := next.uncachedInput(); n > 0 {
+		uncached = n
+	}
+	if next.CacheRead > 0 {
+		current.CacheRead = next.CacheRead
+	}
+	if next.CacheWrite > 0 {
+		current.CacheWrite = next.CacheWrite
 	}
 	if next.Output > 0 {
 		current.Output = next.Output
 	}
-	if next.Total > 0 && next.Total >= current.Input+current.Output {
-		current.Total = next.Total
-	} else {
-		current.Total = current.Input + current.Output
+	if next.Reasoning > 0 {
+		current.Reasoning = next.Reasoning
 	}
+	current.Input = uncached + current.CacheRead + current.CacheWrite
+	current.Total = current.Input + current.Output
 	return current
+}
+
+// anthropicUsageObject renders usage in the Anthropic Messages shape.
+func anthropicUsageObject(usage tokenUsage) map[string]any {
+	out := map[string]any{
+		"input_tokens":  usage.uncachedInput(),
+		"output_tokens": usage.Output,
+	}
+	if usage.CacheRead > 0 || usage.CacheWrite > 0 {
+		out["cache_read_input_tokens"] = usage.CacheRead
+		out["cache_creation_input_tokens"] = usage.CacheWrite
+	}
+	return out
 }
 
 func anthropicUsageBody(usage tokenUsage, streamedBytes int64) []byte {
 	body, _ := json.Marshal(map[string]any{
 		"streamed_bytes": streamedBytes,
-		"usage": map[string]int{
-			"input_tokens":  usage.Input,
-			"output_tokens": usage.Output,
-		},
+		"usage":          anthropicUsageObject(usage),
 	})
 	return body
 }
@@ -348,14 +365,10 @@ func translateAnthropicSSEStream(w http.ResponseWriter, body io.Reader, guardrai
 
 func parseAnthropicUsage(body []byte) tokenUsage {
 	var resp struct {
-		Usage struct {
-			InputTokens  int `json:"input_tokens"`
-			OutputTokens int `json:"output_tokens"`
-		} `json:"usage"`
+		Usage anthropicUsageFields `json:"usage"`
 	}
 	_ = json.Unmarshal(body, &resp)
-	total := resp.Usage.InputTokens + resp.Usage.OutputTokens
-	return tokenUsage{Input: resp.Usage.InputTokens, Output: resp.Usage.OutputTokens, Total: total}
+	return resp.Usage.tokenUsage()
 }
 
 func writeAnthropicResult(w http.ResponseWriter, result upstreamResult) {

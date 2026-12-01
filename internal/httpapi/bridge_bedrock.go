@@ -377,11 +377,7 @@ func (s *Server) proxyBedrockOpenAIStream(w http.ResponseWriter, r *http.Request
 		return http.StatusBadGateway, openAIUsageBody(usage, written), msg
 	}
 	if includeUsage {
-		chunk := openAIStreamChunk(route, id, created, []map[string]any{}, map[string]int{
-			"prompt_tokens":     usage.Input,
-			"completion_tokens": usage.Output,
-			"total_tokens":      usage.Total,
-		})
+		chunk := openAIStreamChunk(route, id, created, []map[string]any{}, openAIUsageObject(usage))
 		if err := writeChunk(chunk); err != nil {
 			finishTrace(http.StatusOK, err.Error(), time.Since(start))
 			return http.StatusOK, openAIUsageBody(usage, written), err.Error()
@@ -872,11 +868,7 @@ func openAIResponseFromBedrock(route store.RoutedModel, output *bedrockruntime.C
 			"message":       message,
 			"finish_reason": bedrockFinishReason(output.StopReason),
 		}},
-		"usage": map[string]int{
-			"prompt_tokens":     usage.Input,
-			"completion_tokens": usage.Output,
-			"total_tokens":      usage.Total,
-		},
+		"usage": openAIUsageObject(usage),
 	}
 }
 
@@ -898,10 +890,19 @@ func bedrockTokenUsage(raw *types.TokenUsage) tokenUsage {
 	if raw.OutputTokens != nil {
 		usage.Output = int(*raw.OutputTokens)
 	}
+	// Bedrock reports cached tokens separately from inputTokens, like the
+	// Anthropic API. Fold them into Input so it counts every input token.
+	if raw.CacheReadInputTokens != nil {
+		usage.CacheRead = max(int(*raw.CacheReadInputTokens), 0)
+	}
+	if raw.CacheWriteInputTokens != nil {
+		usage.CacheWrite = max(int(*raw.CacheWriteInputTokens), 0)
+	}
+	usage.Input += usage.CacheRead + usage.CacheWrite
 	if raw.TotalTokens != nil {
 		usage.Total = int(*raw.TotalTokens)
 	}
-	if usage.Total == 0 {
+	if usage.Total < usage.Input+usage.Output {
 		usage.Total = usage.Input + usage.Output
 	}
 	return usage

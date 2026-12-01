@@ -448,9 +448,7 @@ func openAIResponseFromAnthropic(route store.RoutedModel, body []byte) ([]byte, 
 		message["tool_calls"] = toolCalls
 	}
 	stopReason, _ := raw["stop_reason"].(string)
-	usage, _ := raw["usage"].(map[string]any)
-	inputTokens := intValue(usage["input_tokens"])
-	outputTokens := intValue(usage["output_tokens"])
+	usage := parseAnthropicUsage(body)
 	id, _ := raw["id"].(string)
 	if id == "" {
 		id = "chatcmpl_" + requestID()
@@ -469,11 +467,7 @@ func openAIResponseFromAnthropic(route store.RoutedModel, body []byte) ([]byte, 
 			"message":       message,
 			"finish_reason": openAIFinishReasonFromAnthropic(stopReason),
 		}},
-		"usage": map[string]int{
-			"prompt_tokens":     inputTokens,
-			"completion_tokens": outputTokens,
-			"total_tokens":      inputTokens + outputTokens,
-		},
+		"usage": openAIUsageObject(usage),
 	}
 	return json.Marshal(response)
 }
@@ -577,7 +571,7 @@ func proxyAnthropicStreamAsOpenAI(w http.ResponseWriter, body io.Reader, route s
 	var usage tokenUsage
 	var written int64
 
-	writeChunk := func(choices []map[string]any, usageField map[string]int) error {
+	writeChunk := func(choices []map[string]any, usageField map[string]any) error {
 		chunk := openAIStreamChunk(route, id, created, choices, usageField)
 		chunk = applyGuardrailToStreamPayload(guardrails, chunk)
 		n, err := writeOpenAIStreamData(w, flusher, chunk)
@@ -597,11 +591,7 @@ func proxyAnthropicStreamAsOpenAI(w http.ResponseWriter, body io.Reader, route s
 			return err
 		}
 		if includeUsage {
-			if err := writeChunk([]map[string]any{}, map[string]int{
-				"prompt_tokens":     usage.Input,
-				"completion_tokens": usage.Output,
-				"total_tokens":      usage.Total,
-			}); err != nil {
+			if err := writeChunk([]map[string]any{}, openAIUsageObject(usage)); err != nil {
 				return err
 			}
 		}

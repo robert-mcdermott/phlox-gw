@@ -380,6 +380,8 @@ Important fields:
 - `Route id`: the public model name clients send to Phlox-GW. If blank, it defaults to
   `provider_id/model_id`.
 - `Input cost` and `Output cost`: USD per 1 million tokens.
+- `Cache read cost` and `Cache write cost`: optional USD per 1 million tokens for input
+  served from or written to a provider prompt cache. Blank uses the provider default.
 - `Streaming`: whether the route should be advertised for streaming.
 - `Fallback routes`: ordered backup routes to try on provider failure.
 - `Weighted routes`: traffic split entries such as `openai/gpt-5.5 80`.
@@ -529,6 +531,12 @@ The full configuration reference is in the [Operator Guide](docs/OPERATIONS.md).
 
 The usage ledger records request metadata needed for chargeback: user, department, API key
 metadata, provider, model route, token counts, cost, status, latency, and timestamp.
+
+Input tokens that a provider read from or wrote to its prompt cache are recorded
+separately and priced at their own per-model rates, so cache-heavy clients such as coding
+agents are charged what the provider charges. Reasoning tokens are recorded as a portion
+of output. See the [Operator Guide](docs/OPERATIONS.md#prompt-cache-and-reasoning-tokens)
+for the pricing rules and defaults.
 
 Provider-reported token usage is preferred. Some local OpenAI-compatible providers omit
 usage metadata, especially for streaming responses. In that case Phlox-GW estimates text
