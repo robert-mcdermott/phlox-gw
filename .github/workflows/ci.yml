@@ -8,6 +8,9 @@ on:
     branches:
       - "**"
   workflow_dispatch:
+  schedule:
+    # Weekly run so newly published vulnerabilities fail CI even when main is idle.
+    - cron: "17 9 * * 1"
 
 permissions:
   contents: read
@@ -124,7 +127,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      GOVULNCHECK_VERSION: v1.6.0
+      GOVULNCHECK_VERSION: v1.10.0
 
     steps:
       - name: Checkout

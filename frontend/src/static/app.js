@@ -587,14 +587,14 @@ function adminContentView(usage) {
       ${adminPanel('Add model', 'cpu', 'Route defaults to provider/model. Fallback and weighted routes reference route ids in the model table below. Prices are USD per 1M tokens.', `
         <div class="form-grid">
           <label class="form-field"><span>Provider</span><select id="model-provider">${state.providers.map(p => `<option value="${esc(p.id)}">${esc(p.id)} · ${esc(p.name)}</option>`).join('')}</select></label>
-          <label class="form-field"><span>Upstream model id</span><input id="model-model-id" placeholder="e.g. llama3.1:8b or claude-3-5-sonnet" /></label>
+          <label class="form-field"><span>Upstream model id</span><input id="model-model-id" placeholder="e.g. llama3.1:8b or claude-sonnet-5-5" /></label>
           <label class="form-field"><span>Route id</span><input id="model-route" placeholder="e.g. chat/default" /><small class="field-help">Public model name clients send. Blank becomes provider/model.</small></label>
           <label class="form-field"><span>Display name</span><input id="model-display-name" placeholder="Human-friendly name" /></label>
           <label class="form-field"><span>Input cost / 1M tokens</span><input id="model-input-cost" type="number" min="0" step="0.0001" value="0" /></label>
           <label class="form-field"><span>Output cost / 1M tokens</span><input id="model-output-cost" type="number" min="0" step="0.0001" value="0" /></label>
           <label class="form-field"><span>Context window tokens</span><input id="model-context" type="number" min="0" step="1" value="0" /></label>
-          <label class="form-field"><span>Fallback routes</span><textarea id="model-fallback-routes" placeholder="openai/gpt-4o-mini&#10;local-ollama/gemma4:31b-cloud"></textarea><small class="field-help">Existing route ids to try in order after a failure.</small></label>
-          <label class="form-field"><span>Weighted routes</span><textarea id="model-weighted-routes" placeholder="openai/gpt-4o-mini 80&#10;local-vllm/llama-3.1-8b 20"></textarea><small class="field-help">Existing route id plus relative traffic weight.</small></label>
+          <label class="form-field"><span>Fallback routes</span><textarea id="model-fallback-routes" placeholder="openai/gpt-5.5&#10;local-ollama/gemma4:31b-cloud"></textarea><small class="field-help">Existing route ids to try in order after a failure.</small></label>
+          <label class="form-field"><span>Weighted routes</span><textarea id="model-weighted-routes" placeholder="openai/gpt-5.5 80&#10;local-vllm/llama-3.1-8b 20"></textarea><small class="field-help">Existing route id plus relative traffic weight.</small></label>
           <label class="form-field"><span>Retries per candidate</span><input id="model-retry-attempts" type="number" min="0" max="5" step="1" value="0" /></label>
           <label class="form-field"><span>Request timeout ms</span><input id="model-timeout-ms" type="number" min="0" step="1000" value="0" /></label>
           <label class="check"><input id="model-streaming" type="checkbox" checked /> Streaming</label>
