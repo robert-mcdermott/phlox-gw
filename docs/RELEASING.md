@@ -66,8 +66,8 @@ The command must print nothing.
 
 ## Path A: Manual Build And Publication
 
-Use this process while no tag-triggered release workflow is enabled, or as a documented
-emergency fallback. If the automated workflow described later is installed, pushing the
+Use this process as a documented emergency fallback when the tag-triggered release
+workflow is unavailable. Because that workflow is installed, pushing the
 tag creates the draft release automatically; do not also create a manual release for that
 tag.
 
@@ -271,136 +271,25 @@ git tag -s "$VERSION" -m "Phlox-GW $VERSION"  # use -a if signing is unavailable
 git push origin "$VERSION"
 ```
 
-### Proposed `.github/workflows/release.yml`
+### The Release Workflow
 
-Add the following workflow when automated release production is enabled:
+The workflow is installed at
+[`.github/workflows/release.yml`](../.github/workflows/release.yml). It runs only when a
+tag matching `v*` is pushed, and it performs these steps in order:
 
-```yaml
-name: Release
+1. Confirms the tag name equals `VERSION` and the resolved Go toolchain equals `go.mod`.
+2. Repeats every CI quality gate against the tagged source: formatting, frontend
+   source/dist parity, `go vet`, the test suite, the race detector, and the pinned
+   `govulncheck` scan.
+3. Builds all release targets with `scripts/build-release.sh --skip-frontend --clean`.
+4. Verifies `checksums.txt` and confirms the native binary reports the tag and is not
+   marked `-dirty`.
+5. Creates a **draft** GitHub Release with the five binaries, `checksums.txt`, and
+   generated notes.
 
-on:
-  push:
-    tags:
-      - "v*"
-
-permissions:
-  contents: read
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
-
-jobs:
-  release-draft:
-    name: Validate, build, and draft release
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: write
-    env:
-      GOVULNCHECK_VERSION: v1.6.0
-
-    steps:
-      - name: Checkout tagged source
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-
-      - name: Verify tag, version, and Go toolchain
-        run: |
-          version="$(tr -d '[:space:]' < VERSION)"
-          required_go="$(awk '$1 == "go" { print $2; exit }' go.mod)"
-          actual_go="$(go env GOVERSION)"
-
-          echo "Tag:        ${GITHUB_REF_NAME}"
-          echo "Version:    ${version}"
-          echo "Required Go: go${required_go}"
-          echo "Resolved Go: ${actual_go}"
-
-          [[ "${GITHUB_REF_TYPE}" == "tag" ]]
-          [[ "${GITHUB_REF_NAME}" == "${version}" ]]
-          [[ "${actual_go}" == "go${required_go}" ]]
-
-      - name: Download Go modules
-        run: go mod download
-
-      - name: Check Go formatting
-        run: |
-          unformatted="$(gofmt -l .)"
-          if [[ -n "$unformatted" ]]; then
-            echo "The following Go files need formatting:"
-            echo "$unformatted"
-            exit 1
-          fi
-
-      - name: Build frontend
-        run: npm run build --prefix frontend
-
-      - name: Check frontend source and dist parity
-        run: git diff --exit-code -- frontend/dist
-
-      - name: Vet Go code
-        run: go vet ./...
-
-      - name: Run tests
-        run: go test ./...
-
-      - name: Run race detector
-        run: go test -race ./...
-
-      - name: Install pinned govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
-
-      - name: Scan for reachable vulnerabilities
-        run: |
-          "$(go env GOPATH)/bin/govulncheck" ./...
-
-      - name: Build all release targets
-        run: scripts/build-release.sh --skip-frontend --clean
-
-      - name: Verify release checksums
-        working-directory: dist
-        run: sha256sum --check checksums.txt
-
-      - name: Verify native binary identity
-        run: |
-          expected="phlox-gw ${GITHUB_REF_NAME}"
-          actual="$(./dist/phlox-gw-linux-amd64 --version)"
-          echo "$actual"
-          [[ "$actual" == "$expected"* ]]
-          [[ "$actual" != *-dirty* ]]
-
-      - name: Create draft GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            dist/phlox-gw-darwin-arm64 \
-            dist/phlox-gw-linux-amd64 \
-            dist/phlox-gw-linux-arm64 \
-            dist/phlox-gw-windows-amd64.exe \
-            dist/phlox-gw-windows-arm64.exe \
-            dist/checksums.txt \
-            --verify-tag \
-            --draft \
-            --title "Phlox-GW ${GITHUB_REF_NAME}" \
-            --generate-notes
-```
-
-Before enabling the workflow, apply the repository's chosen GitHub Actions pinning and
-update policy. The sample intentionally uses the same official action major versions as
-the current CI workflow.
+Only the release job holds `contents: write`. Keep the pinned `govulncheck` version in the
+release workflow and in `ci.yml` identical; Dependabot proposes GitHub Actions and Go module
+updates weekly through `.github/dependabot.yml`.
 
 If the final release-creation command partially succeeds, inspect the existing draft and
 upload any missing assets or delete the incomplete draft before rerunning. Do not delete,

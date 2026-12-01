@@ -1,0 +1,120 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-draft:
+    name: Validate, build, and draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      GOVULNCHECK_VERSION: v1.10.0
+
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Verify tag, version, and Go toolchain
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          required_go="$(awk '$1 == "go" { print $2; exit }' go.mod)"
+          actual_go="$(go env GOVERSION)"
+
+          echo "Tag:        ${GITHUB_REF_NAME}"
+          echo "Version:    ${version}"
+          echo "Required Go: go${required_go}"
+          echo "Resolved Go: ${actual_go}"
+
+          [[ "${GITHUB_REF_TYPE}" == "tag" ]]
+          [[ "${GITHUB_REF_NAME}" == "${version}" ]]
+          [[ "${actual_go}" == "go${required_go}" ]]
+
+      - name: Download Go modules
+        run: go mod download
+
+      - name: Check Go formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [[ -n "$unformatted" ]]; then
+            echo "The following Go files need formatting:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Build frontend
+        run: npm run build --prefix frontend
+
+      - name: Check frontend source and dist parity
+        run: git diff --exit-code -- frontend/dist
+
+      - name: Vet Go code
+        run: go vet ./...
+
+      - name: Run tests
+        run: go test ./...
+
+      - name: Run race detector
+        run: go test -race ./...
+
+      - name: Install pinned govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
+
+      - name: Scan for reachable vulnerabilities
+        run: |
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+      - name: Build all release targets
+        run: scripts/build-release.sh --skip-frontend --clean
+
+      - name: Verify release checksums
+        working-directory: dist
+        run: sha256sum --check checksums.txt
+
+      - name: Verify native binary identity
+        run: |
+          expected="phlox-gw ${GITHUB_REF_NAME}"
+          actual="$(./dist/phlox-gw-linux-amd64 --version)"
+          echo "$actual"
+          [[ "$actual" == "$expected"* ]]
+          [[ "$actual" != *-dirty* ]]
+
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/phlox-gw-darwin-arm64 \
+            dist/phlox-gw-linux-amd64 \
+            dist/phlox-gw-linux-arm64 \
+            dist/phlox-gw-windows-amd64.exe \
+            dist/phlox-gw-windows-arm64.exe \
+            dist/checksums.txt \
+            --verify-tag \
+            --draft \
+            --title "Phlox-GW ${GITHUB_REF_NAME}" \
+            --generate-notes
