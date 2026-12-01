@@ -171,7 +171,7 @@ Administrators can download a signed JSON configuration bundle from
 GET /api/admin/config/export
 ```
 
-The endpoint requires an admin browser session token. The response is a JSON document with
+The endpoint requires an admin session. The response is a JSON document with
 `kind`, `version`, `generated_at`, `payload`, and `signature` fields. The signature uses
 Ed25519 and covers the bundle version, kind, generation timestamp, and payload. The public
 key and key ID are included with the export so another process can verify that the file has
@@ -881,6 +881,35 @@ Resolution rules:
 Configure the proxy to append to `X-Forwarded-For` as the Nginx example above does, and
 do not list address ranges that clients can connect from. Trusting a range that includes
 clients lets those clients choose the address recorded for them.
+
+### Dashboard Sessions And Browser Security Headers
+
+The dashboard keeps its session in a cookie named `phlox_gw_session`. The cookie is
+`HttpOnly` and `SameSite=Lax`, lasts 12 hours, and is marked `Secure` when the request
+arrived over HTTPS, either directly or as reported by `X-Forwarded-Proto: https` from the
+proxy. Keep the `X-Forwarded-Proto` line from the Nginx example so the cookie is marked
+`Secure` in production.
+
+Requests authenticated by that cookie are rejected with `403` when they change state and
+come from another origin. The check uses the browser's `Sec-Fetch-Site` header and falls
+back to comparing `Origin` with `Host`, so the proxy must pass the original `Host` header
+through, as the Nginx example does.
+
+Scripts and integrations are unaffected: `POST /api/auth/login` still returns a `token`
+that can be sent as `Authorization: Bearer <token>`, and bearer requests are not subject to
+the cross-origin check. `POST /api/auth/logout` clears the dashboard cookie.
+
+Dashboard and admin API responses carry these headers:
+
+| Header | Value |
+| --- | --- |
+| `Content-Security-Policy` | Same-origin scripts, styles, images, fonts, and API calls only. Inline scripts are not allowed; inline style attributes are. Framing is denied. |
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` (also sent on gateway API responses) |
+| `Referrer-Policy` | `no-referrer` |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+
+`Strict-Transport-Security` is left to the TLS-terminating proxy.
 
 Upgrading from v0.1.0: that release honored forwarding headers from any caller. A gateway
 behind a proxy now records the proxy address until `PHLOX_GW_TRUSTED_PROXIES` is set.

@@ -41,10 +41,21 @@ func (s *Server) requireSessionAllowPasswordChange(next func(http.ResponseWriter
 
 func (s *Server) requireSessionWithPasswordChange(allowPasswordChange bool, next func(http.ResponseWriter, *http.Request, store.User)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Scripts and API clients send the session as a bearer token. The
+		// dashboard sends it as an HttpOnly cookie, which browsers attach
+		// automatically, so cookie-authenticated requests must also pass the
+		// cross-origin check.
 		token := bearerToken(r)
 		if token == "" {
-			respondError(w, http.StatusUnauthorized, "missing bearer token")
-			return
+			token = sessionCookieToken(r)
+			if token == "" {
+				respondError(w, http.StatusUnauthorized, "missing session")
+				return
+			}
+			if err := s.crossOrigin.Check(r); err != nil {
+				respondError(w, http.StatusForbidden, "cross-origin request rejected")
+				return
+			}
 		}
 		claims, err := auth.VerifySession(token, s.cfg.SessionSecret, time.Now().UTC())
 		if err != nil {
@@ -92,6 +103,31 @@ func (s *Server) requireAPIKey(next func(http.ResponseWriter, *http.Request, sto
 		}
 		next(w, r, user, key)
 	}
+}
+
+// dashboardCSP restricts the embedded dashboard to its own scripts, styles,
+// and API. Inline style attributes are still used by a few components, so
+// styles allow 'unsafe-inline'; scripts do not.
+const dashboardCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+func isGatewayAPIPath(path string) bool {
+	return strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/anthropic/")
+}
+
+// securityHeaders sets browser hardening headers. Gateway API responses are
+// consumed by SDKs rather than rendered, so they receive only nosniff.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("X-Content-Type-Options", "nosniff")
+		if !isGatewayAPIPath(r.URL.Path) {
+			header.Set("Content-Security-Policy", dashboardCSP)
+			header.Set("X-Frame-Options", "DENY")
+			header.Set("Referrer-Policy", "no-referrer")
+			header.Set("Cross-Origin-Opener-Policy", "same-origin")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {

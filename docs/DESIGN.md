@@ -75,8 +75,11 @@ billable if users are later deleted or moved.
 
 ## Browser Authentication
 
-Local login verifies a bcrypt password and returns a Phlox-GW HMAC-signed session token
-for the embedded dashboard. Optional OIDC login uses an authorization-code flow with a
+Local login verifies a bcrypt password and issues a Phlox-GW HMAC-signed session token.
+The dashboard receives it as an HTTP-only, SameSite=Lax cookie, so page scripts cannot read
+it; cookie-authenticated requests that change state must also be same-origin. The login
+response still returns the token for scripts, which send it as a bearer token instead.
+Optional OIDC login uses an authorization-code flow with a
 signed, HTTP-only, SameSite=Lax state cookie and nonce validation. After the OIDC ID token
 is verified, configured claims are mapped into the local `users` table:
 
@@ -263,7 +266,9 @@ guide, and the release build process in the same change.
 Current implementation:
 
 - Bcrypt local passwords.
-- HMAC-signed session tokens.
+- HMAC-signed session tokens, held by the dashboard in an HTTP-only cookie.
+- Cross-origin request rejection for cookie-authenticated writes, and a Content Security
+  Policy that allows only the dashboard's own scripts.
 - OIDC authorization-code login with signed state cookies and ID token nonce validation.
 - SHA-256 API key storage.
 - Admin-gated configuration and reporting APIs.

@@ -11,8 +11,11 @@ const THEMES = [
   { id: 'terminal', name: 'Terminal', swatch: ['#000000', '#00ff41', '#00ff41'], dark: true }
 ];
 
+// Earlier releases kept the session token in localStorage. Sessions now live in
+// an HttpOnly cookie, so remove any token a previous version left behind.
+try { localStorage.removeItem('phlox_gw_token'); } catch (_) {}
+
 const state = {
-  token: localStorage.getItem('phlox_gw_token') || '',
   user: null,
   tab: 'overview',
   theme: initialTheme(),
@@ -111,15 +114,17 @@ const app = document.getElementById('app');
 
 function api(path, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
-  if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  return fetch(path, { ...options, headers }).then(async (res) => {
+  // The session cookie is HttpOnly and sent automatically on same-origin requests.
+  return fetch(path, { ...options, headers, credentials: 'same-origin' }).then(async (res) => {
     if (!res.ok) {
       let message = `${res.status} ${res.statusText}`;
       try {
         const body = await res.json();
         message = body?.error?.message || body?.error || body?.message || body?.snippet || message;
       } catch (_) {}
-      throw new Error(message);
+      const error = new Error(String(message));
+      error.status = res.status;
+      throw error;
     }
     if (res.status === 204) return null;
     return res.json();
@@ -154,8 +159,8 @@ async function refresh() {
   try {
     state.health = await api('/api/health', { headers: {} });
     state.oidcConfig = await api('/api/auth/oidc/config', { headers: {} });
-    if (state.token) {
-      state.user = await api('/api/auth/me');
+    state.user = await currentUser();
+    if (state.user) {
       if (state.user.must_change_password) {
         render();
         return;
@@ -199,13 +204,23 @@ async function refresh() {
       }
     }
   } catch (err) {
-    state.error = err.message;
-    if (err.message.includes('invalid session') || err.message.includes('missing bearer')) {
-      logout();
-      return;
+    if (err.status === 401) {
+      state.user = null;
+    } else {
+      state.error = err.message;
     }
   }
   render();
+}
+
+// currentUser returns the signed-in user, or null when there is no valid session.
+async function currentUser() {
+  try {
+    return await api('/api/auth/me');
+  } catch (err) {
+    if (err.status === 401) return null;
+    throw err;
+  }
 }
 
 function loginView() {
@@ -234,9 +249,7 @@ function loginView() {
         username: document.getElementById('username').value,
         password: document.getElementById('password').value
       };
-      const resp = await api('/api/auth/login', { method: 'POST', body: JSON.stringify(body), headers: {} });
-      state.token = resp.token;
-      localStorage.setItem('phlox_gw_token', state.token);
+      await api('/api/auth/login', { method: 'POST', body: JSON.stringify(body), headers: {} });
       await refresh();
     } catch (err) {
       error.textContent = err.message;
@@ -291,9 +304,7 @@ function passwordChangeView() {
         method: 'POST',
         body: JSON.stringify({ password })
       });
-      state.token = resp.token;
       state.user = resp.user;
-      localStorage.setItem('phlox_gw_token', state.token);
       state.notice = 'Password updated.';
       await refresh();
     } catch (err) {
@@ -333,9 +344,9 @@ function shell(content) {
       <main class="main">
         <div class="topbar">
           <div><h2>${titleForTab()}</h2><p>${subtitleForTab()}</p></div>
-          <div class="session"><span>${state.user?.username || ''} · ${state.user?.role || ''}</span><button class="btn" id="logout">Sign out</button></div>
+          <div class="session"><span>${esc(state.user?.username || '')} · ${esc(state.user?.role || '')}</span><button class="btn" id="logout">Sign out</button></div>
         </div>
-        ${state.error ? `<div class="panel error">${state.error}</div>` : ''}
+        ${state.error ? `<div class="panel error">${esc(state.error)}</div>` : ''}
         ${state.notice ? `<div class="panel success">${esc(state.notice)}</div>` : ''}
         ${content}
       </main>
@@ -367,7 +378,7 @@ function adminSidebarMenu() {
 }
 
 function render() {
-  if (!state.token || !state.user) {
+  if (!state.user) {
     loginView();
     return;
   }
@@ -414,7 +425,7 @@ function keysView() {
         <input id="key-expires" placeholder="Expires RFC3339 (optional)" />
         <button class="btn primary" id="create-key">Create</button>
       </div>
-      <div class="success" id="new-secret">${state.secret ? `New key: ${state.secret}` : ''}</div>
+      <div class="success" id="new-secret">${state.secret ? `New key: ${esc(state.secret)}` : ''}</div>
     </section>
     <section class="panel">
       <h3>Your API keys</h3>
@@ -702,7 +713,7 @@ function adminSectionCount(id) {
     budgets: state.budgets.length,
     audit: state.auditLogs.length
   };
-  return counts[id] === undefined ? '' : `<small>${counts[id]}</small>`;
+  return counts[id] === undefined ? '' : `<small>${esc(counts[id])}</small>`;
 }
 
 function adminPanel(title, glyph, note, content) {
@@ -1087,9 +1098,9 @@ function playgroundMessageHTML(m) {
   let meta = '';
   if (m.meta) {
     const parts = [`${esc(m.meta.provider_id)} · ${esc(m.meta.upstream_model)}`];
-    if (m.meta.status_code) parts.push(`HTTP ${m.meta.status_code}`);
+    if (m.meta.status_code) parts.push(`HTTP ${Number(m.meta.status_code)}`);
     parts.push(`${Number(m.meta.latency_ms || 0)} ms`);
-    if (m.meta.total_tokens) parts.push(`${m.meta.input_tokens} in / ${m.meta.output_tokens} out tokens`);
+    if (m.meta.total_tokens) parts.push(`${Number(m.meta.input_tokens || 0)} in / ${Number(m.meta.output_tokens || 0)} out tokens`);
     meta = `<div class="chat-meta">${parts.join(' · ')}</div>`;
   }
   return `<div class="chat-row assistant"><div class="chat-bubble assistant${m.error ? ' error' : ''}">${esc(m.content)}</div>${meta}</div>`;
@@ -1275,7 +1286,7 @@ function chargebackTable(report) {
         <tbody>
           ${report.departments.map(dept => `
             <tr class="chargeback-dept" data-chargeback-dept="${attr(dept.department)}" title="Click to ${state.chargeback.collapsed[dept.department] ? 'show' : 'hide'} the user breakdown">
-              <td><span class="chargeback-caret">${state.chargeback.collapsed[dept.department] ? '&#9656;' : '&#9662;'}</span>${esc(dept.department || '(no department)')} <span class="muted">· ${dept.users.length} user${dept.users.length === 1 ? '' : 's'}</span></td>
+              <td><span class="chargeback-caret">${state.chargeback.collapsed[dept.department] ? '&#9656;' : '&#9662;'}</span>${esc(dept.department || '(no department)')} <span class="muted">· ${Number(dept.users.length)} user${dept.users.length === 1 ? '' : 's'}</span></td>
               <td>${compact(dept.requests)}</td>
               <td>${compact(dept.input_tokens)}</td>
               <td>${compact(dept.output_tokens)}</td>
@@ -2065,7 +2076,7 @@ function afterRender() {
     requestExport.onclick = async () => {
       const params = requestLogParams(false);
       const url = `/api/admin/request-log/export.csv${params.toString() ? `?${params}` : ''}`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${state.token}` } });
+      const res = await fetch(url, { credentials: 'same-origin' });
       if (!res.ok) throw new Error(`Request log export failed: ${res.status}`);
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);
@@ -2081,7 +2092,7 @@ function afterRender() {
   const configExport = document.getElementById('config-export');
   if (configExport) {
     configExport.onclick = async () => {
-      const res = await fetch('/api/admin/config/export', { headers: { Authorization: `Bearer ${state.token}` } });
+      const res = await fetch('/api/admin/config/export', { credentials: 'same-origin' });
       if (!res.ok) throw new Error(`Configuration export failed: ${res.status}`);
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);
@@ -2101,7 +2112,7 @@ function afterRender() {
     chargebackMonth.onchange = () => loadChargeback(chargebackMonth.value);
     document.getElementById('chargeback-download').onclick = async () => {
       const month = state.chargeback.month || currentMonthKey();
-      const res = await fetch(`/api/admin/chargeback/export.csv?month=${encodeURIComponent(month)}`, { headers: { Authorization: `Bearer ${state.token}` } });
+      const res = await fetch(`/api/admin/chargeback/export.csv?month=${encodeURIComponent(month)}`, { credentials: 'same-origin' });
       if (!res.ok) {
         state.error = `Chargeback export failed: ${res.status}`;
         render();
@@ -2144,7 +2155,7 @@ function afterRender() {
   const csvExport = document.getElementById('csv-export');
   if (csvExport) {
     csvExport.onclick = async () => {
-      const res = await fetch('/api/admin/usage/export.csv', { headers: { Authorization: `Bearer ${state.token}` } });
+      const res = await fetch('/api/admin/usage/export.csv', { credentials: 'same-origin' });
       if (!res.ok) throw new Error(`CSV export failed: ${res.status}`);
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -2198,7 +2209,7 @@ function table(headers, rows) {
 
 function usageTable(rows) {
   return table(['Model', 'Department', 'User', 'Requests', 'Tokens', 'Cost'], rows.map(r => [
-    `<span class="mono">${esc(r.model)}</span>`, esc(r.department || ''), esc(r.username || ''), r.requests, r.total_tokens, money(r.cost_usd)
+    `<span class="mono">${esc(r.model)}</span>`, esc(r.department || ''), esc(r.username || ''), esc(r.requests), esc(r.total_tokens), money(r.cost_usd)
   ]));
 }
 
@@ -2418,10 +2429,12 @@ function subtitleForTab() {
 }
 
 function logout() {
-  state.token = '';
   state.user = null;
-  localStorage.removeItem('phlox_gw_token');
-  render();
+  // Render the sign-in view only after the server has cleared the session
+  // cookie, so a quick reload cannot resume the old session.
+  fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+    .catch(() => {})
+    .finally(() => render());
 }
 
 function esc(value) {

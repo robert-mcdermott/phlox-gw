@@ -388,7 +388,26 @@ promise of source-IP audit records.
 ### PF-006 — Dashboard HTML injection has a high session-token blast radius
 
 **Priority:** P1 — security hardening before broad exposure  
-**Status:** [ ] Open
+**Status:** Mostly closed on 2026-12-01; automated browser tests remain open
+
+Resolution: the three unescaped sinks (current username and role, the global error banner,
+and the new-key notice) are escaped, and numeric values that were interpolated raw are
+coerced or escaped. Browser sessions moved from `localStorage` to an HTTP-only,
+SameSite=Lax cookie with a same-origin requirement for state-changing requests. The OIDC
+callback now sets the cookie and redirects instead of emitting inline script. Dashboard
+responses carry a Content Security Policy that allows only same-origin scripts, plus
+`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, and
+`Cross-Origin-Opener-Policy`.
+
+Verification: a manual pass in a real browser created users, departments, a provider, a
+model, a budget, a rate limit, and an API key whose text fields contained an
+`<img onerror>` payload, then visited every dashboard tab and admin section and triggered
+an error banner. No injected element or script execution was observed and the session
+cookie was not readable from page script. Server behavior is covered by Go tests.
+
+Residual items: the dashboard still builds views with `innerHTML` and a manual `esc`
+helper rather than an auto-escaping renderer, the policy allows inline style attributes,
+and there is no automated browser test for hostile strings.
 
 The dashboard renders large templates through `innerHTML`. Most externally sourced values
 use the `esc` helper, but the current username and global error text are inserted without
@@ -402,20 +421,20 @@ are the only ones.
 
 **Remediation tasks**
 
-- [ ] Escape `state.user.username`, `state.user.role`, `state.error`, and every other
+- [x] Escape `state.user.username`, `state.user.role`, `state.error`, and every other
   non-constant interpolation before assigning template strings to `innerHTML`.
-- [ ] Audit every `innerHTML` assignment and dynamic template interpolation in
+- [x] Audit every `innerHTML` assignment and dynamic template interpolation in
   `frontend/src/static/app.js`.
 - [ ] Prefer `textContent`, DOM construction, or a small safe rendering helper for error,
   notice, username, provider response, and audit-detail fields.
 - [ ] Add automated malicious-string tests covering users, departments, providers,
   models, upstream errors, OIDC claims, audit details, and playground responses.
-- [ ] Add security headers for dashboard responses, including an appropriate Content
+- [x] Add security headers for dashboard responses, including an appropriate Content
   Security Policy, `X-Content-Type-Options: nosniff`, frame protection, and a referrer
   policy.
-- [ ] Evaluate replacing browser bearer tokens in `localStorage` with Secure, HttpOnly,
+- [x] Evaluate replacing browser bearer tokens in `localStorage` with Secure, HttpOnly,
   SameSite cookies while retaining API-key authentication for gateway endpoints.
-- [ ] If bearer storage remains, document the decision and shorten/rotate session tokens.
+- [x] If bearer storage remains, document the decision and shorten/rotate session tokens.
 
 **Acceptance criteria**
 
