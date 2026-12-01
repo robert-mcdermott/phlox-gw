@@ -43,7 +43,7 @@ func (s *Store) ListProviders(ctx context.Context) ([]Provider, error) {
 	defer rows.Close()
 	var providers []Provider
 	for rows.Next() {
-		p, err := scanProvider(rows)
+		p, err := s.scanProvider(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -53,12 +53,16 @@ func (s *Store) ListProviders(ctx context.Context) ([]Provider, error) {
 }
 
 func (s *Store) GetProvider(ctx context.Context, id string) (Provider, error) {
-	return scanProvider(s.queryRow(ctx, `SELECT `+providerColumns+` FROM providers WHERE id = ?`, id))
+	return s.scanProvider(s.queryRow(ctx, `SELECT `+providerColumns+` FROM providers WHERE id = ?`, id))
 }
 
 func (s *Store) CreateProvider(ctx context.Context, p Provider) error {
 	now := time.Now().UTC()
-	_, err := s.exec(ctx, `
+	p, err := s.sealProvider(p)
+	if err != nil {
+		return err
+	}
+	_, err = s.exec(ctx, `
 		INSERT INTO providers (id, name, type, base_url, api_key, api_key_env, azure_api_version, beta_header_prefixes, aws_region, aws_auth_method, aws_access_key_id, aws_secret_access_key, aws_session_token, bedrock_api_key, enabled, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ID, p.Name, p.Type, p.BaseURL, p.APIKey, p.APIKeyEnv, p.AzureAPIVersion, p.BetaHeaderPrefixes, p.AWSRegion, p.AWSAuthMethod, p.AWSAccessKeyID, p.AWSSecretAccessKey, p.AWSSessionToken, p.BedrockAPIKey, boolInt(p.Enabled), formatTime(now), formatTime(now))
@@ -78,6 +82,10 @@ type ProviderSecretUpdate struct {
 
 func (s *Store) UpdateProvider(ctx context.Context, p Provider, secrets ProviderSecretUpdate) error {
 	now := time.Now().UTC()
+	p, err := s.sealProvider(p)
+	if err != nil {
+		return err
+	}
 	set := []string{"name = ?", "type = ?", "base_url = ?", "api_key_env = ?", "azure_api_version = ?", "beta_header_prefixes = ?", "aws_region = ?", "aws_auth_method = ?", "aws_access_key_id = ?", "enabled = ?", "updated_at = ?"}
 	args := []any{p.Name, p.Type, p.BaseURL, p.APIKeyEnv, p.AzureAPIVersion, p.BetaHeaderPrefixes, p.AWSRegion, p.AWSAuthMethod, p.AWSAccessKeyID, boolInt(p.Enabled), formatTime(now)}
 	if secrets.APIKey {
@@ -194,7 +202,19 @@ const providerColumns = `id, name, type, base_url, api_key, api_key_env, azure_a
 
 const providerColumnsAliased = `p.id, p.name, p.type, p.base_url, p.api_key, p.api_key_env, p.azure_api_version, p.beta_header_prefixes, p.aws_region, p.aws_auth_method, p.aws_access_key_id, p.aws_secret_access_key, p.aws_session_token, p.bedrock_api_key, p.enabled, p.health_status, p.consecutive_failures, p.last_health_check_at, p.last_error, p.circuit_open_until, p.created_at, p.updated_at`
 
-func scanProvider(row scanner) (Provider, error) {
+// scanProvider reads a provider row and decrypts its stored credentials.
+func (s *Store) scanProvider(row scanner) (Provider, error) {
+	p, err := scanProviderRow(row)
+	if err != nil {
+		return Provider{}, err
+	}
+	if err := s.openProvider(&p); err != nil {
+		return Provider{}, err
+	}
+	return p, nil
+}
+
+func scanProviderRow(row scanner) (Provider, error) {
 	var p Provider
 	var enabled int
 	var lastCheck, circuitOpen sql.NullString

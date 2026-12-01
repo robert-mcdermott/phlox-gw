@@ -47,11 +47,14 @@
 - [x] Prompt-cache and reasoning token accounting: cached input is recorded separately and
   priced at per-model cache rates across the OpenAI, Anthropic, and Bedrock protocols, with
   the breakdown preserved for clients on translated routes.
+- [x] Encryption at rest for provider credentials stored in the database, with the key
+  held outside the database, startup migration of existing plaintext values, and key
+  rotation.
 
 ## Next
 
-- External secrets management (Vault and AWS Secrets Manager backends) with at-rest
-  encryption for provider credentials stored in the database.
+- External secrets management (Vault and AWS Secrets Manager backends) for provider
+  credentials.
 - `/v1/embeddings` gateway endpoint with per-model pricing, budgets, and rate limits.
 - Official container image, Dockerfile, and Kubernetes/Helm deployment guidance.
 - Signed configuration import/restore workflow to complete environment promotion.

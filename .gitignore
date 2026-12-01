@@ -14,6 +14,7 @@ phlox-gw-demo.db
 phlox-gw.backup
 /phlox-gw-*
 phlox-gw-signing-key.json
+phlox-gw-secrets.key
 node_modules/
 output/playwright/
 .playwright-cli/

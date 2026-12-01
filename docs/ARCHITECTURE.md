@@ -24,6 +24,7 @@ internal/config/     Environment variable loading (PHLOX_GW_*) into a Config str
 internal/store/      All persistence: schema, migrations, and query methods on *Store
 internal/httpapi/    All HTTP: admin API, auth, gateway endpoints, protocol bridges
 internal/auth/       Password hashing, API key generation/hashing, signed session tokens
+internal/secrets/    Encryption of stored provider credentials and secrets-key loading
 internal/telemetry/  Prometheus metrics and OpenTelemetry tracing
 frontend/            Dashboard source (src/static) and built assets (dist/, embedded
                      into the binary via embed.go at the repo root)
@@ -127,6 +128,10 @@ migrations, and seed data — SQLite and Postgres variants live together here),
   (`OIDCAuthenticator`), and the upstream HTTP client (`HTTPClient`). If you
   add a new external integration, add a seam like these rather than calling
   out directly, or it won't be testable.
+- **Provider credentials are encrypted in `store`.** `store/secrets.go` seals them on
+  write and opens them on read, so the rest of the code sees plaintext. New code that
+  reads provider rows must go through `Store.scanProvider` or `Store.scanRoutedModel`,
+  and a new credential column must be added to `providerSecretColumns`.
 - **Secrets never leave redacted.** Provider API keys are write-only through
   the admin API and redacted in exports; follow the existing patterns in
   `providers.go` and `config_export.go`.

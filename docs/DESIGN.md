@@ -271,6 +271,8 @@ Current implementation:
   Policy that allows only the dashboard's own scripts.
 - OIDC authorization-code login with signed state cookies and ID token nonce validation.
 - SHA-256 API key storage.
+- AES-256-GCM encryption of stored provider credentials under a key held outside the
+  database, with key rotation.
 - Admin-gated configuration and reporting APIs.
 - API-key-only gateway routes.
 - Admin API key inventory with model allowlists, monthly budgets, RPM limits, and TPM
@@ -290,6 +292,6 @@ Current implementation:
 
 Planned:
 
-- Provider secret encryption or external vault integration.
+- External vault integration for provider secrets.
 - External guardrail plugin loading and richer policy composition.
 - TLS termination guidance and secure cookie mode.

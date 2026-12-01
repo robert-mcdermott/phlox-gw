@@ -308,7 +308,8 @@ also state:
 - Upgrade steps and the instruction to back up SQLite or Postgres first.
 - Whether database schema changes are backward compatible.
 - TLS termination expectations.
-- That directly stored provider secrets are not encrypted at rest.
+- How the provider credential encryption key is created, and that it must be backed up
+  separately from the database.
 - Whether macOS and Windows binaries are code-signed or notarized.
 - Known limitations and deferred release blockers.
 - How to verify the downloaded binaries with `checksums.txt`.

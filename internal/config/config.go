@@ -21,9 +21,25 @@ type Config struct {
 	SessionSecret        string
 	UsingDefaultSecret   bool
 	TrustedProxies       []netip.Prefix
+	Secrets              SecretsConfig
 	ConfigSigningKeyFile string
 	OIDC                 OIDCConfig
 	Telemetry            TelemetryConfig
+}
+
+// SecretsConfig locates the key that encrypts provider credentials stored in
+// the database.
+type SecretsConfig struct {
+	// Key is the key itself (base64 or hex). It takes precedence over KeyFile.
+	Key string
+	// KeyFile is where the key is read from, and created on first start in
+	// single-node deployments.
+	KeyFile string
+	// PreviousKeys can still decrypt stored values during a key rotation.
+	PreviousKeys []string
+	// DiscardUnreadable clears stored credentials that cannot be decrypted
+	// instead of refusing to start. It is a recovery switch for a lost key.
+	DiscardUnreadable bool
 }
 
 type DatabaseConfig struct {
@@ -118,6 +134,7 @@ func Load() (Config, error) {
 		SessionSecret:        secret,
 		UsingDefaultSecret:   usingDefault,
 		TrustedProxies:       trustedProxies,
+		Secrets:              loadSecretsConfig(dataDir),
 		ConfigSigningKeyFile: strings.TrimSpace(os.Getenv("PHLOX_GW_CONFIG_SIGNING_KEY_FILE")),
 		OIDC:                 oidc,
 		Telemetry:            loadTelemetryConfig(),
@@ -390,6 +407,19 @@ func listEnv(key string) []string {
 		}
 	}
 	return values
+}
+
+func loadSecretsConfig(dataDir string) SecretsConfig {
+	keyFile := strings.TrimSpace(os.Getenv("PHLOX_GW_SECRETS_KEY_FILE"))
+	if keyFile == "" {
+		keyFile = filepath.Join(dataDir, "phlox-gw-secrets.key")
+	}
+	return SecretsConfig{
+		Key:               strings.TrimSpace(os.Getenv("PHLOX_GW_SECRETS_KEY")),
+		KeyFile:           keyFile,
+		PreviousKeys:      listEnv("PHLOX_GW_SECRETS_KEY_PREVIOUS"),
+		DiscardUnreadable: boolEnv("PHLOX_GW_SECRETS_DISCARD_UNREADABLE", false),
+	}
 }
 
 // ParseTrustedProxies converts PHLOX_GW_TRUSTED_PROXIES entries into network
