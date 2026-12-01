@@ -509,7 +509,11 @@ copies it to `frontend/dist` without React or Vite dependencies.
 ### PF-009 — Public repository lacks a vulnerability disclosure policy
 
 **Priority:** P2 — public project readiness  
-**Status:** [ ] Open
+**Status:** Mostly closed on 2026-12-01
+
+`SECURITY.md`, `CONTRIBUTING.md`, and `CHANGELOG.md` are in the repository root. Enabling
+GitHub private vulnerability reporting is a repository setting that still needs to be
+confirmed, and issue templates and a code of conduct remain undecided.
 
 The repository has a license and extensive product/operations documentation, but no
 `SECURITY.md`. Public users need a private reporting route and a clear statement of which
@@ -522,8 +526,8 @@ versions receive fixes.
 - [ ] Enable GitHub private vulnerability reporting if it is available for the repository.
 - [x] State expected acknowledgement, assessment, and update targets without promising an
   SLA; make remediation timing dependent on severity, complexity, and release risk.
-- [ ] Add `CONTRIBUTING.md` with development, testing, and pull-request expectations.
-- [ ] Add a changelog or define GitHub Releases as the authoritative changelog.
+- [x] Add `CONTRIBUTING.md` with development, testing, and pull-request expectations.
+- [x] Add a changelog or define GitHub Releases as the authoritative changelog.
 - [ ] Consider issue templates and a code of conduct before inviting broad contributions.
 
 **Acceptance criteria**

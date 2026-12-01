@@ -1,0 +1,107 @@
+# Changelog
+
+All notable changes to Phlox-GW are recorded in this file. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). While the version is below
+1.0, a minor release may include changes that need operator action; those are listed under
+"Upgrade notes".
+
+## [Unreleased]
+
+### Upgrade notes
+
+Read these before upgrading from v0.1.0.
+
+- **Reverse proxies must be declared.** Forwarding headers are now ignored unless the
+  connection comes from an address in `PHLOX_GW_TRUSTED_PROXIES`. Until it is set, a
+  gateway behind a proxy records the proxy's address in the audit and request logs.
+- **Dashboard users sign in again.** Sessions moved from browser storage to a cookie.
+  The reverse proxy must pass the original `Host` header and `X-Forwarded-Proto`.
+- **Clusters need a shared secrets key.** `cluster-postgres` mode refuses to start without
+  `PHLOX_GW_SECRETS_KEY` or a shared `PHLOX_GW_SECRETS_KEY_FILE`. Upgrade all nodes
+  together: a node still running v0.1.0 cannot read encrypted provider credentials.
+- **Back up the secrets key.** A single-node gateway generates `phlox-gw-secrets.key` in
+  its data directory on first start. Keep a copy somewhere other than the database
+  backups; stored provider credentials cannot be read without it.
+- **Token counts and costs change for cached prompts.** `input_tokens` now includes input
+  served from or written to a provider prompt cache on Anthropic and Bedrock routes, and
+  those tokens are billed at cache rates. Existing ledger rows are not recalculated. TPM
+  limits on those routes are reached sooner for cache-heavy clients.
+- **The request log CSV has three new columns** at the end of each row. Existing column
+  positions are unchanged.
+- **Building from source requires Go 1.27.4.**
+
+### Added
+
+- Encryption at rest for provider credentials stored in the database (API keys, AWS secret
+  access keys, AWS session tokens, and Bedrock API keys), using AES-256-GCM with a key held
+  outside the database. Existing plaintext credentials are encrypted at startup. Keys can
+  be rotated with `PHLOX_GW_SECRETS_KEY_PREVIOUS`.
+- Prompt-cache and reasoning token accounting. Cache-read, cache-write, and reasoning
+  tokens are recorded in the usage ledger and request log for OpenAI-compatible,
+  Anthropic, and Bedrock routes.
+- Optional per-model cache read and cache write prices. When unset, Claude models default
+  to 0.1× and 1.25× the input price and other models are charged the input price.
+- `PHLOX_GW_TRUSTED_PROXIES` to name the reverse proxies whose forwarding headers are
+  honored.
+- `POST /api/auth/logout`.
+- Content Security Policy, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`,
+  and `Cross-Origin-Opener-Policy` response headers.
+- In-memory rate-limit counters for single-node deployments, rebuilt from the usage ledger
+  at startup.
+- A tag-triggered release workflow that validates, builds, and drafts a GitHub release.
+- Weekly dependency update pull requests and a weekly scheduled CI run.
+- `CONTRIBUTING.md` and this changelog.
+
+### Changed
+
+- Dashboard sessions are held in an `HttpOnly`, `SameSite=Lax` cookie instead of browser
+  storage. Cookie-authenticated requests that change state must be same-origin. Bearer
+  session tokens still work for scripts.
+- The OIDC sign-in callback sets the session cookie and redirects instead of running
+  inline script.
+- Clients on translated routes receive cached-token usage in the format of the endpoint
+  they called.
+- Rate-limit checks on a single node no longer query the usage ledger on every request.
+  Cluster mode still reads the shared ledger so limits apply across nodes.
+- Upgraded to Go 1.27.4 and current versions of every dependency.
+
+### Fixed
+
+- Cached input tokens on Anthropic and Bedrock routes were not counted or billed.
+- The audit log and request log accepted a client address supplied by any caller through
+  `X-Forwarded-For` or `X-Real-IP`.
+- The dashboard inserted the current username and role, the global error banner, and the
+  new-key notice into the page without escaping.
+
+### Security
+
+- Resolved 21 reachable vulnerabilities reported by `govulncheck` in the Go standard
+  library, `golang.org/x/net`, `golang.org/x/text`, `google.golang.org/grpc`, and
+  OpenTelemetry by upgrading the toolchain and dependencies.
+- Provider credentials are no longer stored in the database as plaintext.
+- Audit source addresses can no longer be spoofed by callers that reach the gateway
+  directly.
+- Dashboard session tokens are no longer readable by page scripts, and the dashboard
+  rejects inline scripts.
+
+## [0.1.0] - 2026-07-11
+
+Initial public release.
+
+- OpenAI-compatible and Anthropic-compatible gateway endpoints in front of
+  OpenAI-compatible servers, Anthropic, Azure OpenAI, Claude in Azure AI Foundry, Google
+  Gemini, and AWS Bedrock, with request and response translation between protocols.
+- Local and OIDC browser authentication, user-owned API keys, per-key model allowlists,
+  budgets, and rate limits.
+- Usage ledger, per-model pricing, user and department budgets, and chargeback reports
+  with CSV export.
+- Model routing with fallbacks, retries, timeouts, health-aware routing, and weighted
+  traffic splitting.
+- Guardrails for PII and API-key detection with redaction or blocking.
+- Request metadata log, immutable audit log, Prometheus metrics, and OpenTelemetry traces.
+- Signed configuration export, optional Postgres backend, and cluster mode.
+- Embedded admin dashboard in a single Go binary, with SQLite by default.
+
+[Unreleased]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/robert-mcdermott/phlox-gw/releases/tag/v0.1.0

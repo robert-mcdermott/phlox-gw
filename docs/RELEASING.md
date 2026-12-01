@@ -297,6 +297,11 @@ move, or recreate a tag after a release has been published.
 
 ## Release Notes Checklist
 
+Before tagging, move the entries under `Unreleased` in [`CHANGELOG.md`](../CHANGELOG.md)
+into a section for the new version with its release date, and update the comparison links
+at the bottom of the file. The changelog's upgrade notes are the source for the release
+notes.
+
 Generated release notes are only a starting point. Every public Phlox-GW release should
 also state:
 
