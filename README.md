@@ -177,7 +177,7 @@ database behind a load balancer.
 ## Requirements
 
 - The prebuilt binaries have no Go or Node.js runtime dependency.
-- Building from source requires Go matching [go.mod](go.mod), currently Go 1.26.5.
+- Building from source requires Go matching [go.mod](go.mod), currently Go 1.27.4.
 - Node.js and npm are required only to rebuild the frontend from `frontend/src`.
 - Network access from the gateway host to the configured upstream providers.
 - AWS credentials on the gateway host if you use Bedrock.

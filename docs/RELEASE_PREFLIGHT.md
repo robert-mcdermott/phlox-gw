@@ -87,7 +87,12 @@ smoke tests after the blocking code changes are complete.
 ### PF-001 — Reachable Go and OpenTelemetry vulnerabilities
 
 **Priority:** P0 — release blocker  
-**Status:** [x] Closed on 2026-07-10
+**Status:** [x] Closed on 2026-07-10; re-verified on 2026-12-01
+
+Re-verification on 2026-12-01: dependency drift since v0.1.0 had reintroduced 21 reachable
+vulnerabilities across the Go standard library, `golang.org/x/net`, `golang.org/x/text`,
+`google.golang.org/grpc`, and OpenTelemetry. Upgrading to Go 1.27.4 and current module
+versions returned the scan to no findings with govulncheck v1.10.0.
 
 The official Go vulnerability scanner found Phlox-GW affected by three reachable
 vulnerabilities:
