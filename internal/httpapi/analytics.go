@@ -351,7 +351,7 @@ func (s *Server) audit(r *http.Request, actor store.User, action, targetType, ta
 		TargetID:      targetID,
 		TargetDisplay: targetDisplay,
 		Details:       limitString(detailText, 2000),
-		IPAddress:     requestIP(r),
+		IPAddress:     s.clientIP(r),
 		UserAgent:     limitString(r.UserAgent(), 500),
 		CreatedAt:     time.Now().UTC(),
 	}

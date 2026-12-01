@@ -44,6 +44,8 @@ type Server struct {
 	clusterMu            sync.RWMutex
 	lastHeartbeatAt      time.Time
 	lastHeartbeatErr     string
+	forwardingWarnOnce   sync.Once
+	crossOrigin          *http.CrossOriginProtection
 }
 
 const providerFailureThreshold = 3
@@ -118,6 +120,7 @@ func New(opts Options) (http.Handler, error) {
 		bedrockClientFactory: opts.BedrockClientFactory,
 		oidcAuthenticator:    opts.OIDCAuthenticator,
 		telemetry:            opts.Telemetry,
+		crossOrigin:          http.NewCrossOriginProtection(),
 	}
 	if s.oidcAuthenticator == nil && s.cfg.OIDC.Enabled {
 		s.oidcAuthenticator = newDefaultOIDCAuthenticator(s.cfg.OIDC, s.httpClient)
@@ -147,6 +150,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/ready", s.ready)
 	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/auth/oidc/config", s.oidcConfig)
 	mux.HandleFunc("GET /api/auth/oidc/login", s.oidcLogin)
 	mux.HandleFunc("GET /api/auth/oidc/callback", s.oidcCallback)
@@ -208,7 +212,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("POST /anthropic/v1/messages", s.requireAPIKey(s.anthropicMessages))
 	mux.HandleFunc("/", s.static)
 
-	return s.requestLog(mux), nil
+	return s.requestLog(securityHeaders(mux)), nil
 }
 
 func (s *Server) requestLog(next http.Handler) http.Handler {

@@ -356,7 +356,12 @@ tests, and required branch checks remain open.
 ### PF-005 — Audit source IPs trust caller-controlled forwarding headers
 
 **Priority:** P1 — security and audit integrity  
-**Status:** [ ] Open
+**Status:** [x] Closed on 2026-12-01
+
+Resolution: forwarding headers are honored only from peers listed in
+`PHLOX_GW_TRUSTED_PROXIES`, which is empty by default. Resolution logic lives in
+`internal/httpapi/clientip.go`; operator guidance is in the Reverse Proxy And TLS section of
+`docs/OPERATIONS.md`.
 
 `requestIP` accepts the first value of `X-Forwarded-For` or `X-Real-IP` from every request.
 A client that reaches Phlox-GW directly can therefore choose the address recorded in
@@ -365,13 +370,13 @@ promise of source-IP audit records.
 
 **Remediation tasks**
 
-- [ ] Add an explicit trusted-proxy configuration using CIDRs and/or exact addresses.
-- [ ] Ignore forwarding headers unless `RemoteAddr` is a configured trusted proxy.
-- [ ] When multiple proxies are trusted, parse the forwarding chain from the trusted edge
+- [x] Add an explicit trusted-proxy configuration using CIDRs and/or exact addresses.
+- [x] Ignore forwarding headers unless `RemoteAddr` is a configured trusted proxy.
+- [x] When multiple proxies are trusted, parse the forwarding chain from the trusted edge
   toward the client rather than blindly accepting the leftmost value.
-- [ ] Validate IP syntax, cap header size, and fall back to `RemoteAddr` on malformed input.
-- [ ] Document safe Nginx/load-balancer configuration and the direct-exposure behavior.
-- [ ] Add tests for direct spoofing, one trusted proxy, multiple proxies, IPv6, malformed
+- [x] Validate IP syntax, cap header size, and fall back to `RemoteAddr` on malformed input.
+- [x] Document safe Nginx/load-balancer configuration and the direct-exposure behavior.
+- [x] Add tests for direct spoofing, one trusted proxy, multiple proxies, IPv6, malformed
   values, and an empty trust list.
 
 **Acceptance criteria**
@@ -383,7 +388,26 @@ promise of source-IP audit records.
 ### PF-006 — Dashboard HTML injection has a high session-token blast radius
 
 **Priority:** P1 — security hardening before broad exposure  
-**Status:** [ ] Open
+**Status:** Mostly closed on 2026-12-01; automated browser tests remain open
+
+Resolution: the three unescaped sinks (current username and role, the global error banner,
+and the new-key notice) are escaped, and numeric values that were interpolated raw are
+coerced or escaped. Browser sessions moved from `localStorage` to an HTTP-only,
+SameSite=Lax cookie with a same-origin requirement for state-changing requests. The OIDC
+callback now sets the cookie and redirects instead of emitting inline script. Dashboard
+responses carry a Content Security Policy that allows only same-origin scripts, plus
+`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, and
+`Cross-Origin-Opener-Policy`.
+
+Verification: a manual pass in a real browser created users, departments, a provider, a
+model, a budget, a rate limit, and an API key whose text fields contained an
+`<img onerror>` payload, then visited every dashboard tab and admin section and triggered
+an error banner. No injected element or script execution was observed and the session
+cookie was not readable from page script. Server behavior is covered by Go tests.
+
+Residual items: the dashboard still builds views with `innerHTML` and a manual `esc`
+helper rather than an auto-escaping renderer, the policy allows inline style attributes,
+and there is no automated browser test for hostile strings.
 
 The dashboard renders large templates through `innerHTML`. Most externally sourced values
 use the `esc` helper, but the current username and global error text are inserted without
@@ -397,20 +421,20 @@ are the only ones.
 
 **Remediation tasks**
 
-- [ ] Escape `state.user.username`, `state.user.role`, `state.error`, and every other
+- [x] Escape `state.user.username`, `state.user.role`, `state.error`, and every other
   non-constant interpolation before assigning template strings to `innerHTML`.
-- [ ] Audit every `innerHTML` assignment and dynamic template interpolation in
+- [x] Audit every `innerHTML` assignment and dynamic template interpolation in
   `frontend/src/static/app.js`.
 - [ ] Prefer `textContent`, DOM construction, or a small safe rendering helper for error,
   notice, username, provider response, and audit-detail fields.
 - [ ] Add automated malicious-string tests covering users, departments, providers,
   models, upstream errors, OIDC claims, audit details, and playground responses.
-- [ ] Add security headers for dashboard responses, including an appropriate Content
+- [x] Add security headers for dashboard responses, including an appropriate Content
   Security Policy, `X-Content-Type-Options: nosniff`, frame protection, and a referrer
   policy.
-- [ ] Evaluate replacing browser bearer tokens in `localStorage` with Secure, HttpOnly,
+- [x] Evaluate replacing browser bearer tokens in `localStorage` with Secure, HttpOnly,
   SameSite cookies while retaining API-key authentication for gateway endpoints.
-- [ ] If bearer storage remains, document the decision and shorten/rotate session tokens.
+- [x] If bearer storage remains, document the decision and shorten/rotate session tokens.
 
 **Acceptance criteria**
 
@@ -635,7 +659,7 @@ sessions.
 - [x] No predictable bootstrap credential exists.
 - [x] `govulncheck ./...` is clean.
 - [ ] Browser XSS/security-header tests pass.
-- [ ] Direct clients cannot spoof audit IPs.
+- [x] Direct clients cannot spoof audit IPs.
 - [ ] Configuration exports contain no secrets, credentials, session data, or password
   hashes.
 - [ ] Secret and credential documentation clearly states that directly stored provider

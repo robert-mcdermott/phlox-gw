@@ -171,7 +171,7 @@ Administrators can download a signed JSON configuration bundle from
 GET /api/admin/config/export
 ```
 
-The endpoint requires an admin browser session token. The response is a JSON document with
+The endpoint requires an admin session. The response is a JSON document with
 `kind`, `version`, `generated_at`, `payload`, and `signature` fields. The signature uses
 Ed25519 and covers the bundle version, kind, generation timestamp, and payload. The public
 key and key ID are included with the export so another process can verify that the file has
@@ -258,6 +258,7 @@ data.
 | `PHLOX_GW_DEPLOYMENT_MODE` | inferred | No | Deployment mode: `single-sqlite`, `single-postgres`, or `cluster-postgres`. |
 | `PHLOX_GW_INSTANCE_ID` | hostname plus process id | Cluster | Stable node identity shown in logs and Admin -> Cluster. |
 | `PHLOX_GW_CONFIG_SIGNING_KEY_FILE` | `<PHLOX_GW_DATA_DIR>/phlox-gw-signing-key.json` | Cluster recommended | Shared Ed25519 signing key file for signed config exports. Mount the same file on every node. |
+| `PHLOX_GW_TRUSTED_PROXIES` | empty | Behind a proxy | Space or comma separated IP addresses and CIDR ranges of reverse proxies and load balancers whose `X-Forwarded-For` and `X-Real-IP` headers are honored. See [Reverse Proxy And TLS](#reverse-proxy-and-tls). |
 
 The development session secret changes each process start. Users may be logged out after a
 restart unless `PHLOX_GW_SESSION_SECRET` is set.
@@ -846,6 +847,72 @@ location / {
 ```
 
 `proxy_buffering off` is useful for streaming chat completions.
+
+### Client Addresses Behind A Proxy
+
+The audit log and request log record a client IP address for every event. Forwarding
+headers are set by whoever sends the request, so Phlox-GW ignores `X-Forwarded-For` and
+`X-Real-IP` unless the connection comes from an address listed in
+`PHLOX_GW_TRUSTED_PROXIES`. With the default empty value the recorded address is always
+the TCP peer, which behind a proxy is the proxy itself.
+
+List every proxy and load balancer that connects to the gateway, as single addresses or
+CIDR ranges:
+
+```bash
+# Nginx on the same host
+export PHLOX_GW_TRUSTED_PROXIES="127.0.0.1 ::1"
+
+# A load balancer subnet in front of a cluster
+export PHLOX_GW_TRUSTED_PROXIES="10.20.0.0/24"
+```
+
+Resolution rules:
+
+- If the peer is not trusted, forwarding headers are ignored and the peer address is
+  recorded. The gateway logs one warning the first time this happens so a missing setting
+  is easy to spot.
+- If the peer is trusted, `X-Forwarded-For` is read from right to left. The first address
+  that is not itself a trusted proxy is recorded. Anything to its left was supplied by that
+  client and is not trusted.
+- `X-Real-IP` is used only when a trusted proxy sends no `X-Forwarded-For`.
+- A malformed or oversized header falls back to the last address that could be verified.
+
+Configure the proxy to append to `X-Forwarded-For` as the Nginx example above does, and
+do not list address ranges that clients can connect from. Trusting a range that includes
+clients lets those clients choose the address recorded for them.
+
+### Dashboard Sessions And Browser Security Headers
+
+The dashboard keeps its session in a cookie named `phlox_gw_session`. The cookie is
+`HttpOnly` and `SameSite=Lax`, lasts 12 hours, and is marked `Secure` when the request
+arrived over HTTPS, either directly or as reported by `X-Forwarded-Proto: https` from the
+proxy. Keep the `X-Forwarded-Proto` line from the Nginx example so the cookie is marked
+`Secure` in production.
+
+Requests authenticated by that cookie are rejected with `403` when they change state and
+come from another origin. The check uses the browser's `Sec-Fetch-Site` header and falls
+back to comparing `Origin` with `Host`, so the proxy must pass the original `Host` header
+through, as the Nginx example does.
+
+Scripts and integrations are unaffected: `POST /api/auth/login` still returns a `token`
+that can be sent as `Authorization: Bearer <token>`, and bearer requests are not subject to
+the cross-origin check. `POST /api/auth/logout` clears the dashboard cookie.
+
+Dashboard and admin API responses carry these headers:
+
+| Header | Value |
+| --- | --- |
+| `Content-Security-Policy` | Same-origin scripts, styles, images, fonts, and API calls only. Inline scripts are not allowed; inline style attributes are. Framing is denied. |
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` (also sent on gateway API responses) |
+| `Referrer-Policy` | `no-referrer` |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+
+`Strict-Transport-Security` is left to the TLS-terminating proxy.
+
+Upgrading from v0.1.0: that release honored forwarding headers from any caller. A gateway
+behind a proxy now records the proxy address until `PHLOX_GW_TRUSTED_PROXIES` is set.
 
 When using OIDC behind a proxy, set `PHLOX_GW_OIDC_REDIRECT_URL` to the public HTTPS URL
 if the derived callback URL does not match the identity provider registration.

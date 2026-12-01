@@ -478,6 +478,7 @@ Core environment variables:
 | `PHLOX_GW_DEPLOYMENT_MODE` | `single-sqlite`, or `single-postgres` when `PHLOX_GW_DATABASE_URL` is set | Deployment mode. Supports `single-sqlite`, `single-postgres`, and `cluster-postgres`. |
 | `PHLOX_GW_INSTANCE_ID` | derived from hostname and process id | Node identity shown in logs and Admin -> Cluster. Set a stable value in cluster mode. |
 | `PHLOX_GW_CONFIG_SIGNING_KEY_FILE` | `<PHLOX_GW_DATA_DIR>/phlox-gw-signing-key.json` | Optional shared Ed25519 signing key file for signed admin config exports. In cluster mode, mount the same file on every node. |
+| `PHLOX_GW_TRUSTED_PROXIES` | empty | Reverse proxy addresses or CIDR ranges whose `X-Forwarded-For` and `X-Real-IP` headers are honored for audit and request log client IPs. Forwarding headers from any other peer are ignored. |
 
 Database settings:
 

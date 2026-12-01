@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"strings"
 	"sync"
@@ -19,6 +20,11 @@ import (
 	"github.com/robert-mcdermott/phlox-gw/internal/config"
 	"github.com/robert-mcdermott/phlox-gw/internal/store"
 	"golang.org/x/oauth2"
+)
+
+const (
+	sessionCookieName = "phlox_gw_session"
+	sessionLifetime   = 12 * time.Hour
 )
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +51,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		"auth_provider": user.AuthProvider,
 		"role":          user.Role,
 	})
+	s.setSessionCookie(w, r, token)
 	respondJSON(w, http.StatusOK, map[string]any{"token": token, "user": publicUser(user)})
 }
 
@@ -95,6 +102,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, user sto
 		return
 	}
 	s.audit(r, updated, "auth.password_changed", "user", updated.ID, updated.Username, map[string]any{"forced": true})
+	s.setSessionCookie(w, r, token)
 	respondJSON(w, http.StatusOK, map[string]any{"status": "ok", "token": token, "user": publicUser(updated)})
 }
 
@@ -202,7 +210,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		"role":          user.Role,
 		"department":    user.Department,
 	})
-	respondOIDCSuccess(w, token, loginState.ReturnTo)
+	s.respondOIDCSuccess(w, r, token, loginState.ReturnTo)
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request, user store.User) {
@@ -437,7 +445,7 @@ func (s *Server) issueSessionToken(user store.User) (string, error) {
 		Role:           user.Role,
 		SessionVersion: user.SessionVersion,
 		IssuedAt:       now.Unix(),
-		Expires:        now.Add(12 * time.Hour).Unix(),
+		Expires:        now.Add(sessionLifetime).Unix(),
 	}
 	return auth.SignSession(claims, s.cfg.SessionSecret)
 }
@@ -523,18 +531,55 @@ func (s *Server) oidcStateCookie(r *http.Request, value string, maxAge int) *htt
 	}
 }
 
-func respondOIDCSuccess(w http.ResponseWriter, token, returnTo string) {
-	tokenJSON, _ := json.Marshal(token)
-	returnJSON, _ := json.Marshal(cleanReturnTo(returnTo))
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+func (s *Server) respondOIDCSuccess(w http.ResponseWriter, r *http.Request, token, returnTo string) {
+	s.setSessionCookie(w, r, token)
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><title>Signing in...</title></head><body><script>localStorage.setItem('phlox_gw_token', %s); window.location.replace(%s);</script></body></html>`, tokenJSON, returnJSON)
+	http.Redirect(w, r, cleanReturnTo(returnTo), http.StatusFound)
 }
 
 func respondOIDCError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	payload, _ := json.Marshal(message)
-	_, _ = fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><title>Sign in failed</title></head><body><main><h1>Sign in failed</h1><p id="message"></p><script>document.getElementById('message').textContent = %s;</script></main></body></html>`, payload)
+	_, _ = fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><title>Sign in failed</title></head><body><main><h1>Sign in failed</h1><p>%s</p><p><a href="/">Return to Phlox-GW</a></p></main></body></html>`, html.EscapeString(message))
+}
+
+// setSessionCookie stores the signed browser session in an HttpOnly cookie so
+// page scripts cannot read it.
+func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    token,
+		Path:     "/",
+		MaxAge:   int(sessionLifetime / time.Second),
+		HttpOnly: true,
+		Secure:   requestIsHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (s *Server) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   requestIsHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func sessionCookieToken(r *http.Request) string {
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(cookie.Value)
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	s.clearSessionCookie(w, r)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }

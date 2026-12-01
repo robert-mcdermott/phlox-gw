@@ -39,6 +39,12 @@
 - [x] Google Gemini provider type using the Gemini API (AI Studio keys) via Google's OpenAI-compatible surface, with streamed usage capture.
 - [x] Internal refactor: split `internal/httpapi/server.go` and `internal/store/store.go` into focused files (gateway entry points, protocol bridges, admin handlers, policy gates, routing, per-entity persistence), with test files split to match.
 
+- [x] Trusted-proxy handling for client addresses: forwarding headers are honored only from
+  configured proxies, so audit and request log IPs cannot be spoofed by direct callers.
+- [x] Dashboard hardening: HTTP-only cookie sessions with same-origin enforcement, a
+  Content Security Policy that allows only the dashboard's own scripts, and standard
+  browser security headers.
+
 ## Next
 
 - External secrets management (Vault and AWS Secrets Manager backends) with at-rest
@@ -46,6 +52,24 @@
 - `/v1/embeddings` gateway endpoint with per-model pricing, budgets, and rate limits.
 - Official container image, Dockerfile, and Kubernetes/Helm deployment guidance.
 - Signed configuration import/restore workflow to complete environment promotion.
+- Client setup helper for coding agents and SDK tools, delivered in stages:
+  - A dashboard "Connect" view that shows ready-to-copy settings for popular coding agents
+    and SDKs, filled in with the gateway URL and the routes the signed-in user may use.
+  - `phlox-gw` client subcommands, shipped in the same binary, that configure locally
+    installed agents to use the gateway: a guided `configure`, per-agent launch wrappers,
+    `status`, a `doctor` command that diagnoses a broken setup, `--dry-run` previews, and
+    `revert`. Every managed file is backed up before it is changed, and the helper writes
+    its own settings files where an agent supports them instead of editing the user's.
+  - Browser sign-in from the helper to mint a user-owned API key without copy and paste,
+    with the key stored in the operating system keychain where one is available.
+  - Model discovery so each agent's model picker lists the routes the user can call, and a
+    `usage` command that shows the user's spend against their budget.
+  - Administrator-published defaults (enabled agents, default routes per agent) that the
+    helper fetches from the gateway, so users supply only the gateway URL.
+  - Depends on the Responses API surface and the Anthropic token-counting endpoint below,
+    which some agents require.
+- OpenAI Responses API surface and Anthropic-compatible `count_tokens`, needed by current
+  coding agents.
 
 ## Later
 
@@ -57,7 +81,7 @@
 - External guardrail/policy plugins (webhook policy engine) and richer policy composition.
 - Google Vertex AI provider adapter (project/region endpoints with OAuth or
   service-account credentials; the API-key Gemini API is already supported).
-- OpenAI Responses API surface and additional modalities (images, audio) as demand warrants.
+- Additional modalities (images, audio) as demand warrants.
 - In-memory hot-path rate-limit counters to remove per-request usage-ledger aggregate
   queries.
 
