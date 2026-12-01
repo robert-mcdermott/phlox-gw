@@ -574,6 +574,9 @@ draft pattern changes before saving.
   patterns.
 - [Plan](docs/PLAN.md): product scope and implementation phases.
 - [Roadmap](docs/ROADMAP.md): completed and planned work.
+- [Changelog](CHANGELOG.md): what changed in each release, with upgrade notes.
+- [Contributing](CONTRIBUTING.md): development setup, tests, CI checks, and conventions.
+- [Security Policy](SECURITY.md): how to report a vulnerability privately.
 
 ## License
 
