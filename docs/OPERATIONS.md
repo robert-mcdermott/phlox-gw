@@ -788,10 +788,19 @@ Administrators can:
 - Set monthly user or department budgets.
 - Set enterprise RPM and TPM limits scoped to user, department, provider, or model.
 
-Rate limits use a rolling one-minute ledger window. TPM counts every input and output
-token, including input tokens served from a prompt cache. TPM limits are based on completed
-requests already recorded in the ledger, so the request that crosses the threshold can
-finish and the next request is blocked.
+Rate limits use a rolling one-minute window. TPM counts every input and output token,
+including input tokens served from a prompt cache. Both RPM and TPM count completed
+requests, so the request that crosses a threshold can finish and the next one is blocked,
+and requests that are still in flight are not yet counted.
+
+Where the counts are kept depends on the deployment mode:
+
+- `single-sqlite` and `single-postgres`: the gateway keeps the last minute of activity in
+  memory, so checking a limit does not query the database. The counters are rebuilt from
+  the usage ledger at startup, so limits keep counting across a restart.
+- `cluster-postgres`: every node reads the last minute from the shared usage ledger, so a
+  limit applies to the cluster as a whole. This costs one aggregate query per applicable
+  limit on each request.
 
 Budget checks happen before dispatch, but final cost is known after the provider responds.
 The request that crosses a monthly budget can finish and the next priced request is

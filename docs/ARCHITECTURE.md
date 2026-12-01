@@ -56,7 +56,9 @@ The most useful thing to internalize is the path a `/v1/chat/completions` or
    and per-attempt timeouts. Route-level admission is checked per candidate.
 6. **`policy.go`** — the atomic gates routing consults: API key allowlists
    and key budgets, user/department budgets, RPM/TPM rate limits, and the
-   provider circuit-breaker write path.
+   provider circuit-breaker write path. Rate-limit counts come from
+   **`ratewindow.go`**, an in-memory one-minute window that `usage.go`
+   feeds, or from the usage ledger in cluster mode.
 7. **Protocol execution** — a candidate is called using its provider's native
    protocol:
    - **`openai.go`** — OpenAI-protocol calls and SSE streaming, token

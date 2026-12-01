@@ -46,6 +46,9 @@ type Server struct {
 	lastHeartbeatErr     string
 	forwardingWarnOnce   sync.Once
 	crossOrigin          *http.CrossOriginProtection
+	// rateWindow holds in-memory rate-limit counters. It is nil in cluster
+	// mode, where limits are computed from the shared usage ledger.
+	rateWindow *rateWindow
 }
 
 const providerFailureThreshold = 3
@@ -132,6 +135,10 @@ func New(opts Options) (http.Handler, error) {
 	s.hostname = hostname
 	s.startedAt = time.Now().UTC()
 	s.applyRuntimeDefaults()
+	s.rateWindow = rateWindowForMode(s.cfg.Deployment.Mode)
+	if err := s.seedRateWindow(context.Background()); err != nil {
+		return nil, fmt.Errorf("load recent usage for rate limits: %w", err)
+	}
 	if err := s.updateClusterHeartbeat(context.Background(), "ready"); err != nil {
 		return nil, fmt.Errorf("register cluster node: %w", err)
 	}

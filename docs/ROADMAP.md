@@ -50,6 +50,9 @@
 - [x] Encryption at rest for provider credentials stored in the database, with the key
   held outside the database, startup migration of existing plaintext values, and key
   rotation.
+- [x] In-memory rate-limit counters for single-node deployments, rebuilt from the usage
+  ledger at startup, removing the per-request ledger aggregate queries. Cluster mode
+  continues to read the shared ledger.
 
 ## Next
 
@@ -80,7 +83,9 @@
 ## Later
 
 - Semantic response cache.
-- Strict distributed RPM/TPM counters for hard global cluster limits under high concurrency.
+- Strict distributed RPM/TPM counters for hard global cluster limits under high
+  concurrency, replacing the per-request ledger queries that cluster mode still uses, and
+  admission-time counting so in-flight requests count toward RPM.
 - Teams/organizations with scoped admin roles and service accounts beyond the current
   admin/user split.
 - SCIM or Microsoft Graph sync for departments and groups after Entra ID SSO.
@@ -88,8 +93,6 @@
 - Google Vertex AI provider adapter (project/region endpoints with OAuth or
   service-account credentials; the API-key Gemini API is already supported).
 - Additional modalities (images, audio) as demand warrants.
-- In-memory hot-path rate-limit counters to remove per-request usage-ledger aggregate
-  queries.
 
 ## Principles
 

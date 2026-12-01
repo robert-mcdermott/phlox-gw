@@ -118,6 +118,41 @@ type UsageExportRow struct {
 	ErrorText    string    `json:"error_text"`
 }
 
+// UsageActivity is the part of a usage ledger row that rate limits count.
+type UsageActivity struct {
+	UserID      string
+	Department  string
+	APIKeyID    string
+	ProviderID  string
+	Model       string
+	TotalTokens int64
+	CreatedAt   time.Time
+}
+
+// RecentUsageActivity returns ledger rows written at or after since. It is
+// used once at startup to rebuild in-memory rate-limit counters.
+func (s *Store) RecentUsageActivity(ctx context.Context, since time.Time) ([]UsageActivity, error) {
+	rows, err := s.query(ctx, `
+		SELECT user_id, department, api_key_id, provider_id, model, total_tokens, created_at
+		FROM usage_ledger
+		WHERE created_at >= ?`, formatTime(since))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsageActivity
+	for rows.Next() {
+		var item UsageActivity
+		var created string
+		if err := rows.Scan(&item.UserID, &item.Department, &item.APIKeyID, &item.ProviderID, &item.Model, &item.TotalTokens, &created); err != nil {
+			return nil, err
+		}
+		item.CreatedAt = parseTime(created)
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func (s *Store) InsertUsage(ctx context.Context, r UsageRecord) error {
 	now := r.CreatedAt
 	if now.IsZero() {
