@@ -8,6 +8,8 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
 ### Upgrade notes
 
 Read these before upgrading from v0.1.0.
@@ -105,5 +107,6 @@ Initial public release.
 - Signed configuration export, optional Postgres backend, and cluster mode.
 - Embedded admin dashboard in a single Go binary, with SQLite by default.
 
-[Unreleased]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/robert-mcdermott/phlox-gw/releases/tag/v0.1.0

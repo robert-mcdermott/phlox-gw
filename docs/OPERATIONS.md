@@ -64,7 +64,7 @@ The repository-root `VERSION` file is the product-version source of truth. It co
 semantic version with a leading `v`, currently:
 
 ```text
-v0.1.0
+v0.2.0
 ```
 
 Normal development builds embed that value. `scripts/build-release.sh` and
@@ -1105,7 +1105,7 @@ Expected response:
 {
   "name": "phlox-gw",
   "status": "ok",
-  "version": "v0.1.0",
+  "version": "v0.2.0",
   "time": "2026-06-24T00:00:00Z"
 }
 ```

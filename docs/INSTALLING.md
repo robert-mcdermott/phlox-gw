@@ -96,7 +96,7 @@ Install a specific release:
 ```bash
 curl --proto '=https' --tlsv1.2 -fsSL \
   https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.sh |
-  PHLOX_GW_VERSION=v0.1.0 sh
+  PHLOX_GW_VERSION=v0.2.0 sh
 ```
 
 Choose another user-writable directory:
@@ -110,7 +110,7 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 The equivalent command-line options are useful with a downloaded installer:
 
 ```bash
-sh install-phlox-gw.sh --version v0.1.0 --install-dir "$HOME/bin"
+sh install-phlox-gw.sh --version v0.2.0 --install-dir "$HOME/bin"
 ```
 
 For a system-wide installation, inspect the script before deliberately granting elevated
@@ -133,7 +133,7 @@ To install a specific Windows release instead of the latest stable release, use 
 
 ```powershell
 $Asset = "phlox-gw-windows-amd64.exe"
-$Version = "v0.1.0"
+$Version = "v0.2.0"
 $BaseURL = "https://github.com/robert-mcdermott/phlox-gw/releases/download/$Version"
 ```
 
