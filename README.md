@@ -115,7 +115,7 @@ Phlox-GW provides:
 - Local browser authentication with admin and user roles.
 - Optional Entra ID or other OIDC single sign-on.
 - User-owned API keys for programmatic access.
-- OpenAI-compatible gateway endpoints for OpenAI, Ollama, OpenRouter, vLLM,
+- OpenAI-compatible gateway endpoints for OpenAI, Ollama, OpenRouter, LiteLLM, vLLM,
   LM Studio, and other compatible endpoints, including request/response translation to
   Anthropic-protocol and Bedrock routes.
 - Anthropic-compatible gateway endpoint support, including request/response translation
@@ -351,7 +351,7 @@ Provider rows describe where Phlox-GW sends requests after model routing.
 
 | Provider type | Typical base URL | Notes |
 | --- | --- | --- |
-| `openai` | `https://api.openai.com/v1` | Also works for OpenRouter, vLLM, Ollama, LM Studio, and other OpenAI-compatible APIs. |
+| `openai` | `https://api.openai.com/v1` | Also works for OpenRouter, LiteLLM, vLLM, Ollama, LM Studio, and other OpenAI-compatible APIs. |
 | `openai` for Ollama | `http://localhost:11434/v1` | Local Ollama exposes an OpenAI-compatible API at `/v1`. |
 | `anthropic` | `https://api.anthropic.com` | Phlox-GW appends `/v1/messages`. |
 | `azure-openai` | `https://myresource.openai.azure.com` | Azure OpenAI deployments via the per-deployment data-plane API with `api-key` auth. |
@@ -365,8 +365,8 @@ should prefer environment variable references. For example, set `api_key_env` to
 are write-only in the admin UI and are never returned to the browser.
 
 The [Provider Setup Guide](docs/PROVIDERS.md) has a field-by-field table for every
-provider type — OpenAI-compatible services (including Ollama, vLLM, LM Studio, and
-OpenRouter), Anthropic, Azure OpenAI, Claude in Azure AI Foundry, Google
+provider type — OpenAI-compatible services (including Ollama, vLLM, LM Studio,
+OpenRouter, and LiteLLM), Anthropic, Azure OpenAI, Claude in Azure AI Foundry, Google
 Gemini, and AWS Bedrock's three authentication methods.
 
 ## Models And Routes

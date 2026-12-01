@@ -181,7 +181,7 @@ curl -sS http://127.0.0.1:8080/anthropic/v1/messages \
 Phlox-GW preserves Anthropic protocol headers such as `anthropic-version` and
 `anthropic-beta` when the selected route is backed by an Anthropic-compatible provider.
 The model field may also be a Phlox-GW route ID backed by an OpenAI-compatible provider,
-such as Ollama, vLLM, LM Studio, or OpenRouter. In that case Phlox-GW translates
+such as Ollama, vLLM, LM Studio, OpenRouter, or LiteLLM. In that case Phlox-GW translates
 Anthropic Messages requests, tools, tool results, and stream events to OpenAI chat shape
 for the upstream call, then returns Anthropic-shaped responses to the client.
 Anthropic requests can also target Bedrock routes. Phlox-GW translates the request to
