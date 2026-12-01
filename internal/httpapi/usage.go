@@ -57,6 +57,10 @@ func (s *Server) recordUsage(ctx context.Context, requestID string, user store.U
 	if err := s.store.InsertUsage(ctx, rec); err != nil {
 		s.logger.Warn("usage insert failed", "error", err)
 	}
+	if s.rateWindow != nil {
+		// Counted even if the ledger write failed: the request still happened.
+		s.rateWindow.Add(now, int64(usage.Total), usageScopes(user, key, route)...)
+	}
 	logID, err := auth.RandomID("reqlog")
 	if err != nil {
 		s.logger.Warn("request log id failed", "error", err)

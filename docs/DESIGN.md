@@ -180,12 +180,13 @@ is requested and either the user's own budget or the user's department budget is
 at or above its hard limit.
 
 API key budgets use the same monthly UTC window and block priced requests when the key is
-at or above its monthly spend limit. Key RPM/TPM limits use a rolling one-minute ledger
-window. TPM enforcement is based on completed requests already recorded in the ledger, so
-the request that crosses a token-per-minute boundary can finish before the next request is
-blocked.
+at or above its monthly spend limit. Key RPM/TPM limits use a rolling one-minute window of
+completed requests, so the request that crosses a token-per-minute boundary can finish
+before the next request is blocked. A single-node gateway keeps that window in memory and
+rebuilds it from the usage ledger at startup; a cluster reads it from the shared ledger so
+limits apply across nodes.
 
-Enterprise rate limits use the same rolling one-minute ledger window and can apply to
+Enterprise rate limits use the same rolling one-minute window and can apply to
 users, departments, providers, or model routes. A request is blocked before dispatch when
 any applicable active limit is already at or above its RPM or TPM threshold.
 

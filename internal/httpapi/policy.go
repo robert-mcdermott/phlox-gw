@@ -67,14 +67,14 @@ func (s *Server) checkAPIKeyPolicy(ctx context.Context, key store.APIKey, route 
 		}
 	}
 	if key.RPMLimit > 0 || key.TPMLimit > 0 {
-		usage, err := s.store.APIKeyWindowUsage(ctx, key.ID, time.Now().UTC().Add(-time.Minute))
+		requests, tokens, err := s.apiKeyWindowUsage(ctx, key.ID)
 		if err != nil {
 			return true, http.StatusInternalServerError, "rate limit check failed", "server_error"
 		}
-		if key.RPMLimit > 0 && usage.Requests >= int64(key.RPMLimit) {
+		if key.RPMLimit > 0 && requests >= int64(key.RPMLimit) {
 			return true, http.StatusTooManyRequests, "API key requests per minute limit exceeded", "rate_limit_exceeded"
 		}
-		if key.TPMLimit > 0 && usage.TotalTokens >= int64(key.TPMLimit) {
+		if key.TPMLimit > 0 && tokens >= int64(key.TPMLimit) {
 			return true, http.StatusTooManyRequests, "API key tokens per minute limit exceeded", "rate_limit_exceeded"
 		}
 	}
@@ -89,19 +89,18 @@ func (s *Server) checkRateLimits(ctx context.Context, user store.User, route sto
 	if len(limits) == 0 {
 		return false, 0, "", ""
 	}
-	since := time.Now().UTC().Add(-time.Minute)
 	for _, limit := range limits {
 		if limit.RPMLimit <= 0 && limit.TPMLimit <= 0 {
 			continue
 		}
-		usage, err := s.store.RateLimitWindowUsage(ctx, limit, since)
+		requests, tokens, err := s.rateLimitWindowUsage(ctx, limit)
 		if err != nil {
 			return true, http.StatusInternalServerError, "rate limit check failed", "server_error"
 		}
-		if limit.RPMLimit > 0 && usage.Requests >= int64(limit.RPMLimit) {
+		if limit.RPMLimit > 0 && requests >= int64(limit.RPMLimit) {
 			return true, http.StatusTooManyRequests, fmt.Sprintf("%s %s requests per minute limit exceeded", limit.ScopeType, limit.ScopeValue), "rate_limit_exceeded"
 		}
-		if limit.TPMLimit > 0 && usage.TotalTokens >= int64(limit.TPMLimit) {
+		if limit.TPMLimit > 0 && tokens >= int64(limit.TPMLimit) {
 			return true, http.StatusTooManyRequests, fmt.Sprintf("%s %s tokens per minute limit exceeded", limit.ScopeType, limit.ScopeValue), "rate_limit_exceeded"
 		}
 	}
