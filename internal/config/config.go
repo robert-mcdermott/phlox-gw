@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -19,6 +20,7 @@ type Config struct {
 	Deployment           DeploymentConfig
 	SessionSecret        string
 	UsingDefaultSecret   bool
+	TrustedProxies       []netip.Prefix
 	ConfigSigningKeyFile string
 	OIDC                 OIDCConfig
 	Telemetry            TelemetryConfig
@@ -102,6 +104,10 @@ func Load() (Config, error) {
 	if err := validateDeploymentConfig(deployment, database, usingDefault); err != nil {
 		return Config{}, err
 	}
+	trustedProxies, err := ParseTrustedProxies(listEnv("PHLOX_GW_TRUSTED_PROXIES"))
+	if err != nil {
+		return Config{}, err
+	}
 
 	return Config{
 		Addr:                 addr,
@@ -111,6 +117,7 @@ func Load() (Config, error) {
 		Deployment:           deployment,
 		SessionSecret:        secret,
 		UsingDefaultSecret:   usingDefault,
+		TrustedProxies:       trustedProxies,
 		ConfigSigningKeyFile: strings.TrimSpace(os.Getenv("PHLOX_GW_CONFIG_SIGNING_KEY_FILE")),
 		OIDC:                 oidc,
 		Telemetry:            loadTelemetryConfig(),
@@ -383,6 +390,39 @@ func listEnv(key string) []string {
 		}
 	}
 	return values
+}
+
+// ParseTrustedProxies converts PHLOX_GW_TRUSTED_PROXIES entries into network
+// prefixes. Each entry is a CIDR range or a single IPv4 or IPv6 address.
+func ParseTrustedProxies(values []string) ([]netip.Prefix, error) {
+	prefixes := make([]netip.Prefix, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if prefix, err := netip.ParsePrefix(value); err == nil {
+			addr := prefix.Addr()
+			bits := prefix.Bits()
+			if addr.Is4In6() {
+				// Requests are matched on unmapped addresses, so store
+				// IPv4-mapped ranges in their IPv4 form.
+				if bits < 96 {
+					return nil, fmt.Errorf("PHLOX_GW_TRUSTED_PROXIES: %q is an IPv4-mapped range wider than IPv4", value)
+				}
+				addr, bits = addr.Unmap(), bits-96
+			}
+			prefixes = append(prefixes, netip.PrefixFrom(addr, bits).Masked())
+			continue
+		}
+		addr, err := netip.ParseAddr(value)
+		if err != nil {
+			return nil, fmt.Errorf("PHLOX_GW_TRUSTED_PROXIES: %q is not an IP address or CIDR range", value)
+		}
+		addr = addr.Unmap().WithZone("")
+		prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return prefixes, nil
 }
 
 func errMissingOIDCConfig() error {

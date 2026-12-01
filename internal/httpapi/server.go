@@ -44,6 +44,7 @@ type Server struct {
 	clusterMu            sync.RWMutex
 	lastHeartbeatAt      time.Time
 	lastHeartbeatErr     string
+	forwardingWarnOnce   sync.Once
 }
 
 const providerFailureThreshold = 3

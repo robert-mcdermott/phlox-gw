@@ -356,7 +356,12 @@ tests, and required branch checks remain open.
 ### PF-005 — Audit source IPs trust caller-controlled forwarding headers
 
 **Priority:** P1 — security and audit integrity  
-**Status:** [ ] Open
+**Status:** [x] Closed on 2026-12-01
+
+Resolution: forwarding headers are honored only from peers listed in
+`PHLOX_GW_TRUSTED_PROXIES`, which is empty by default. Resolution logic lives in
+`internal/httpapi/clientip.go`; operator guidance is in the Reverse Proxy And TLS section of
+`docs/OPERATIONS.md`.
 
 `requestIP` accepts the first value of `X-Forwarded-For` or `X-Real-IP` from every request.
 A client that reaches Phlox-GW directly can therefore choose the address recorded in
@@ -365,13 +370,13 @@ promise of source-IP audit records.
 
 **Remediation tasks**
 
-- [ ] Add an explicit trusted-proxy configuration using CIDRs and/or exact addresses.
-- [ ] Ignore forwarding headers unless `RemoteAddr` is a configured trusted proxy.
-- [ ] When multiple proxies are trusted, parse the forwarding chain from the trusted edge
+- [x] Add an explicit trusted-proxy configuration using CIDRs and/or exact addresses.
+- [x] Ignore forwarding headers unless `RemoteAddr` is a configured trusted proxy.
+- [x] When multiple proxies are trusted, parse the forwarding chain from the trusted edge
   toward the client rather than blindly accepting the leftmost value.
-- [ ] Validate IP syntax, cap header size, and fall back to `RemoteAddr` on malformed input.
-- [ ] Document safe Nginx/load-balancer configuration and the direct-exposure behavior.
-- [ ] Add tests for direct spoofing, one trusted proxy, multiple proxies, IPv6, malformed
+- [x] Validate IP syntax, cap header size, and fall back to `RemoteAddr` on malformed input.
+- [x] Document safe Nginx/load-balancer configuration and the direct-exposure behavior.
+- [x] Add tests for direct spoofing, one trusted proxy, multiple proxies, IPv6, malformed
   values, and an empty trust list.
 
 **Acceptance criteria**
@@ -635,7 +640,7 @@ sessions.
 - [x] No predictable bootstrap credential exists.
 - [x] `govulncheck ./...` is clean.
 - [ ] Browser XSS/security-header tests pass.
-- [ ] Direct clients cannot spoof audit IPs.
+- [x] Direct clients cannot spoof audit IPs.
 - [ ] Configuration exports contain no secrets, credentials, session data, or password
   hashes.
 - [ ] Secret and credential documentation clearly states that directly stored provider

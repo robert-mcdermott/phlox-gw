@@ -104,3 +104,39 @@ func clearDeploymentEnv(t *testing.T) {
 		t.Setenv(key, "")
 	}
 }
+
+func TestParseTrustedProxies(t *testing.T) {
+	prefixes, err := ParseTrustedProxies([]string{"127.0.0.1", "10.1.2.3/8", "::1", "2001:db8::/32", "::ffff:192.168.0.0/112", " "})
+	if err != nil {
+		t.Fatalf("ParseTrustedProxies returned error: %v", err)
+	}
+	want := []string{"127.0.0.1/32", "10.0.0.0/8", "::1/128", "2001:db8::/32", "192.168.0.0/16"}
+	if len(prefixes) != len(want) {
+		t.Fatalf("got %d prefixes, want %d: %v", len(prefixes), len(want), prefixes)
+	}
+	for i, prefix := range prefixes {
+		if prefix.String() != want[i] {
+			t.Fatalf("prefix %d = %q, want %q", i, prefix, want[i])
+		}
+	}
+}
+
+func TestParseTrustedProxiesRejectsInvalidEntries(t *testing.T) {
+	for _, value := range []string{"proxy.example.com", "10.0.0.0/33", "300.1.1.1", "::ffff:10.0.0.0/64"} {
+		if _, err := ParseTrustedProxies([]string{value}); err == nil {
+			t.Fatalf("ParseTrustedProxies(%q) returned no error", value)
+		} else if !strings.Contains(err.Error(), "PHLOX_GW_TRUSTED_PROXIES") {
+			t.Fatalf("error %q does not name the setting", err)
+		}
+	}
+}
+
+func TestParseTrustedProxiesEmptyTrustsNothing(t *testing.T) {
+	prefixes, err := ParseTrustedProxies(nil)
+	if err != nil {
+		t.Fatalf("ParseTrustedProxies returned error: %v", err)
+	}
+	if len(prefixes) != 0 {
+		t.Fatalf("got %v, want no trusted proxies", prefixes)
+	}
+}

@@ -91,7 +91,7 @@ func (s *Server) openAIChatCompletions(w http.ResponseWriter, r *http.Request, u
 	policy := reliabilityPolicy(plan.Requested.Model)
 	requestID := requestID()
 	if stream, _ := raw["stream"].(bool); stream {
-		eventMeta := requestEventFromHTTP(r, true)
+		eventMeta := s.requestEventFromHTTP(r, true)
 		selected, status, reason, typ, ok := s.selectOpenAIStreamCandidate(r.Context(), candidates, user, key, policy)
 		if !ok {
 			openAIError(w, status, reason, typ)
@@ -118,7 +118,7 @@ func (s *Server) openAIChatCompletions(w http.ResponseWriter, r *http.Request, u
 		s.recordUsage(r.Context(), requestID, user, key, selected, providerProtocol(selected.Provider), usage, latency, statusCode, errText, eventMeta)
 		return
 	}
-	result := s.executeOpenAIPlan(r.Context(), candidates, raw, user, key, requestID, policy, requestEventFromHTTP(r, false), guardrails)
+	result := s.executeOpenAIPlan(r.Context(), candidates, raw, user, key, requestID, policy, s.requestEventFromHTTP(r, false), guardrails)
 	writeOpenAIResult(w, result)
 }
 
@@ -168,7 +168,7 @@ func (s *Server) anthropicMessages(w http.ResponseWriter, r *http.Request, user 
 	policy := reliabilityPolicy(plan.Requested.Model)
 	requestID := requestID()
 	if stream, _ := raw["stream"].(bool); stream {
-		eventMeta := requestEventFromHTTP(r, true)
+		eventMeta := s.requestEventFromHTTP(r, true)
 		selected, status, reason, ok := s.selectAnthropicStreamCandidate(r.Context(), candidates, user, key, policy)
 		if !ok {
 			anthropicError(w, status, reason)
@@ -197,7 +197,7 @@ func (s *Server) anthropicMessages(w http.ResponseWriter, r *http.Request, user 
 		s.recordUsage(r.Context(), requestID, user, key, selected, "anthropic", parseAnthropicUsage(responseBody), latency, statusCode, errText, eventMeta)
 		return
 	}
-	result := s.executeAnthropicPlan(r.Context(), candidates, raw, r.Header, user, key, requestID, policy, requestEventFromHTTP(r, false), guardrails)
+	result := s.executeAnthropicPlan(r.Context(), candidates, raw, r.Header, user, key, requestID, policy, s.requestEventFromHTTP(r, false), guardrails)
 	writeAnthropicResult(w, result)
 }
 

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -15,27 +14,12 @@ import (
 	"github.com/robert-mcdermott/phlox-gw/internal/store"
 )
 
-func requestIP(r *http.Request) string {
-	if forwarded := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); forwarded != "" {
-		parts := strings.Split(forwarded, ",")
-		return strings.TrimSpace(parts[0])
-	}
-	if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
-		return realIP
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
-		return host
-	}
-	return r.RemoteAddr
-}
-
-func requestEventFromHTTP(r *http.Request, streaming bool) requestEventMeta {
+func (s *Server) requestEventFromHTTP(r *http.Request, streaming bool) requestEventMeta {
 	return requestEventMeta{
 		Method:    r.Method,
 		Endpoint:  r.URL.Path,
 		Streaming: streaming,
-		ClientIP:  requestIP(r),
+		ClientIP:  s.clientIP(r),
 		UserAgent: limitString(r.UserAgent(), 500),
 	}
 }
