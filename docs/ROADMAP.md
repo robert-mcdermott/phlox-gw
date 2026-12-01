@@ -44,6 +44,9 @@
 - [x] Dashboard hardening: HTTP-only cookie sessions with same-origin enforcement, a
   Content Security Policy that allows only the dashboard's own scripts, and standard
   browser security headers.
+- [x] Prompt-cache and reasoning token accounting: cached input is recorded separately and
+  priced at per-model cache rates across the OpenAI, Anthropic, and Bedrock protocols, with
+  the breakdown preserved for clients on translated routes.
 
 ## Next
 

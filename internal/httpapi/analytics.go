@@ -123,7 +123,7 @@ func (s *Server) requestLogCSV(w http.ResponseWriter, r *http.Request, _ store.U
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"created_at", "request_id", "username", "department", "api_key_id", "api_key_prefix", "api_key_name", "provider_id", "provider_type", "model_route", "upstream_model_id", "protocol", "method", "endpoint", "streaming", "input_tokens", "output_tokens", "total_tokens", "cost_usd", "latency_ms", "status_code", "error", "client_ip", "user_agent"})
+	_ = cw.Write([]string{"created_at", "request_id", "username", "department", "api_key_id", "api_key_prefix", "api_key_name", "provider_id", "provider_type", "model_route", "upstream_model_id", "protocol", "method", "endpoint", "streaming", "input_tokens", "output_tokens", "total_tokens", "cost_usd", "latency_ms", "status_code", "error", "client_ip", "user_agent", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens"})
 	for _, row := range rows {
 		_ = cw.Write([]string{
 			row.CreatedAt.Format(time.RFC3339Nano),
@@ -150,6 +150,9 @@ func (s *Server) requestLogCSV(w http.ResponseWriter, r *http.Request, _ store.U
 			row.ErrorText,
 			row.ClientIP,
 			row.UserAgent,
+			strconv.Itoa(row.CacheReadTokens),
+			strconv.Itoa(row.CacheWriteTokens),
+			strconv.Itoa(row.ReasoningTokens),
 		})
 	}
 	cw.Flush()

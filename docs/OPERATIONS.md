@@ -640,6 +640,46 @@ Recommended fields:
 
 Pricing can be set to zero for free local models. Budgets only block priced models.
 
+### Prompt Cache And Reasoning Tokens
+
+Providers bill input tokens that were read from or written to a prompt cache at different
+rates from ordinary input. Phlox-GW records these separately and prices them with two
+optional per-model fields, both in USD per 1 million tokens:
+
+| Field | Applies to | When left blank |
+| --- | --- | --- |
+| Cache read cost | Input tokens served from the provider's prompt cache | Claude models: 0.1 × the input price. All other models: the input price. |
+| Cache write cost | Input tokens written to the prompt cache | Claude models: 1.25 × the input price. All other models: the input price. |
+
+"Claude models" means models on `anthropic` and `azure-anthropic` providers, and Bedrock
+models whose upstream model ID contains `anthropic.`. The Claude defaults follow
+Anthropic's published multipliers for five-minute cache writes. Set the fields explicitly
+when a provider's rates differ, for example one-hour cache writes at 2 × the input price or
+an OpenAI model's cached-input rate. Enter `0` to make cached tokens free; a blank field
+means "use the default".
+
+How the ledger counts tokens:
+
+- `input_tokens` is every input token, including cached ones, for every provider. Providers
+  that report cached tokens separately from input (Anthropic and Bedrock) are normalized to
+  this meaning.
+- `cache_read_tokens` and `cache_write_tokens` are the cached portions of `input_tokens`.
+- `reasoning_tokens` is the portion of `output_tokens` a model spent on reasoning. It is
+  recorded for visibility and is billed at the output price as part of `output_tokens`.
+- Cost is uncached input at the input price, plus cache reads and cache writes at their
+  rates, plus output at the output price.
+
+The cache and reasoning breakdown appears in `Admin -> Requests` and at the end of each row
+in the request log CSV export. Clients receive the breakdown in the format of the endpoint
+they called, including on routes translated to another provider protocol. The exception is
+an Anthropic-format stream translated from an OpenAI-compatible or Bedrock route, which
+reports output tokens only; the ledger still records the full breakdown.
+
+Upgrading from v0.1.0: that release ignored cached tokens on Anthropic and Bedrock routes,
+so those requests were under-counted and under-billed. Ledger rows written before the
+upgrade are not recalculated. Because cached tokens now count as input, TPM limits on
+those routes are reached sooner than before for cache-heavy clients such as coding agents.
+
 ## Playground
 
 `Admin -> Playground` sends test chat messages through any enabled model route so
@@ -670,7 +710,8 @@ Administrators can:
 - Set monthly user or department budgets.
 - Set enterprise RPM and TPM limits scoped to user, department, provider, or model.
 
-Rate limits use a rolling one-minute ledger window. TPM limits are based on completed
+Rate limits use a rolling one-minute ledger window. TPM counts every input and output
+token, including input tokens served from a prompt cache. TPM limits are based on completed
 requests already recorded in the ledger, so the request that crosses the threshold can
 finish and the next request is blocked.
 

@@ -73,21 +73,23 @@ type adminProviderConfigExport struct {
 }
 
 type adminModelConfigExport struct {
-	ID                   string  `json:"id"`
-	ProviderID           string  `json:"provider_id"`
-	ModelID              string  `json:"model_id"`
-	Route                string  `json:"route"`
-	DisplayName          string  `json:"display_name"`
-	InputCostPerMillion  float64 `json:"input_cost_per_million"`
-	OutputCostPerMillion float64 `json:"output_cost_per_million"`
-	ContextWindow        int     `json:"context_window"`
-	SupportsStreaming    bool    `json:"supports_streaming"`
-	Enabled              bool    `json:"enabled"`
-	FallbackRoutes       string  `json:"fallback_routes,omitempty"`
-	WeightedRoutes       string  `json:"weighted_routes,omitempty"`
-	RetryAttempts        int     `json:"retry_attempts"`
-	RequestTimeoutMS     int     `json:"request_timeout_ms"`
-	HealthRoutingEnabled bool    `json:"health_routing_enabled"`
+	ID                       string   `json:"id"`
+	ProviderID               string   `json:"provider_id"`
+	ModelID                  string   `json:"model_id"`
+	Route                    string   `json:"route"`
+	DisplayName              string   `json:"display_name"`
+	InputCostPerMillion      float64  `json:"input_cost_per_million"`
+	OutputCostPerMillion     float64  `json:"output_cost_per_million"`
+	CacheReadCostPerMillion  *float64 `json:"cache_read_cost_per_million,omitempty"`
+	CacheWriteCostPerMillion *float64 `json:"cache_write_cost_per_million,omitempty"`
+	ContextWindow            int      `json:"context_window"`
+	SupportsStreaming        bool     `json:"supports_streaming"`
+	Enabled                  bool     `json:"enabled"`
+	FallbackRoutes           string   `json:"fallback_routes,omitempty"`
+	WeightedRoutes           string   `json:"weighted_routes,omitempty"`
+	RetryAttempts            int      `json:"retry_attempts"`
+	RequestTimeoutMS         int      `json:"request_timeout_ms"`
+	HealthRoutingEnabled     bool     `json:"health_routing_enabled"`
 }
 
 type adminBudgetConfigExport struct {
@@ -293,21 +295,23 @@ func exportModels(models []store.Model) []adminModelConfigExport {
 	out := make([]adminModelConfigExport, 0, len(models))
 	for _, m := range models {
 		out = append(out, adminModelConfigExport{
-			ID:                   m.ID,
-			ProviderID:           m.ProviderID,
-			ModelID:              m.ModelID,
-			Route:                m.Route,
-			DisplayName:          m.DisplayName,
-			InputCostPerMillion:  m.InputCostPerMillion,
-			OutputCostPerMillion: m.OutputCostPerMillion,
-			ContextWindow:        m.ContextWindow,
-			SupportsStreaming:    m.SupportsStreaming,
-			Enabled:              m.Enabled,
-			FallbackRoutes:       m.FallbackRoutes,
-			WeightedRoutes:       m.WeightedRoutes,
-			RetryAttempts:        m.RetryAttempts,
-			RequestTimeoutMS:     m.RequestTimeoutMS,
-			HealthRoutingEnabled: m.HealthRoutingEnabled,
+			ID:                       m.ID,
+			ProviderID:               m.ProviderID,
+			ModelID:                  m.ModelID,
+			Route:                    m.Route,
+			DisplayName:              m.DisplayName,
+			InputCostPerMillion:      m.InputCostPerMillion,
+			OutputCostPerMillion:     m.OutputCostPerMillion,
+			CacheReadCostPerMillion:  m.CacheReadCostPerMillion,
+			CacheWriteCostPerMillion: m.CacheWriteCostPerMillion,
+			ContextWindow:            m.ContextWindow,
+			SupportsStreaming:        m.SupportsStreaming,
+			Enabled:                  m.Enabled,
+			FallbackRoutes:           m.FallbackRoutes,
+			WeightedRoutes:           m.WeightedRoutes,
+			RetryAttempts:            m.RetryAttempts,
+			RequestTimeoutMS:         m.RequestTimeoutMS,
+			HealthRoutingEnabled:     m.HealthRoutingEnabled,
 		})
 	}
 	return out

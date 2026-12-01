@@ -603,6 +603,8 @@ function adminContentView(usage) {
           <label class="form-field"><span>Display name</span><input id="model-display-name" placeholder="Human-friendly name" /></label>
           <label class="form-field"><span>Input cost / 1M tokens</span><input id="model-input-cost" type="number" min="0" step="0.0001" value="0" /></label>
           <label class="form-field"><span>Output cost / 1M tokens</span><input id="model-output-cost" type="number" min="0" step="0.0001" value="0" /></label>
+          <label class="form-field"><span>Cache read cost / 1M tokens</span><input id="model-cache-read-cost" type="number" min="0" step="0.0001" placeholder="provider default" /></label>
+          <label class="form-field"><span>Cache write cost / 1M tokens</span><input id="model-cache-write-cost" type="number" min="0" step="0.0001" placeholder="provider default" /></label>
           <label class="form-field"><span>Context window tokens</span><input id="model-context" type="number" min="0" step="1" value="0" /></label>
           <label class="form-field"><span>Fallback routes</span><textarea id="model-fallback-routes" placeholder="openai/gpt-5.5&#10;local-ollama/gemma4:31b-cloud"></textarea><small class="field-help">Existing route ids to try in order after a failure.</small></label>
           <label class="form-field"><span>Weighted routes</span><textarea id="model-weighted-routes" placeholder="openai/gpt-5.5 80&#10;local-vllm/llama-3.1-8b 20"></textarea><small class="field-help">Existing route id plus relative traffic weight.</small></label>
@@ -1142,7 +1144,7 @@ function modelRows() {
   return `
     <div class="table-scroll">
       <table>
-        <thead><tr><th>Route</th><th>Provider</th><th>Model id</th><th>Name</th><th>Input</th><th>Output</th><th>Context</th><th>Fallback routes</th><th>Weighted routes</th><th>Retries</th><th>Timeout ms</th><th>Health routing</th><th>Streaming</th><th>Enabled</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Route</th><th>Provider</th><th>Model id</th><th>Name</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write</th><th>Context</th><th>Fallback routes</th><th>Weighted routes</th><th>Retries</th><th>Timeout ms</th><th>Health routing</th><th>Streaming</th><th>Enabled</th><th>Actions</th></tr></thead>
         <tbody>
           ${state.adminModels.map(m => `
             <tr data-model-row="${esc(m.id)}">
@@ -1152,6 +1154,8 @@ function modelRows() {
               <td><input data-model-field="display_name" value="${attr(m.display_name)}" /></td>
               <td><input data-model-field="input_cost_per_million" type="number" min="0" step="0.0001" value="${attr(m.input_cost_per_million)}" /></td>
               <td><input data-model-field="output_cost_per_million" type="number" min="0" step="0.0001" value="${attr(m.output_cost_per_million)}" /></td>
+              <td><input data-model-field="cache_read_cost_per_million" type="number" min="0" step="0.0001" placeholder="default" value="${attr(m.cache_read_cost_per_million ?? '')}" /></td>
+              <td><input data-model-field="cache_write_cost_per_million" type="number" min="0" step="0.0001" placeholder="default" value="${attr(m.cache_write_cost_per_million ?? '')}" /></td>
               <td><input data-model-field="context_window" type="number" min="0" step="1" value="${attr(m.context_window)}" /></td>
               <td><textarea data-model-field="fallback_routes" placeholder="route-a&#10;route-b">${attr(m.fallback_routes || '')}</textarea></td>
               <td><textarea data-model-field="weighted_routes" placeholder="route-a 80&#10;route-b 20">${attr(m.weighted_routes || '')}</textarea></td>
@@ -1578,7 +1582,7 @@ function requestLogRows() {
               <td class="mono">${esc(item.method || '')} ${esc(item.endpoint || '')}</td>
               <td>${statusCodePill(item.status_code, item.error_text)}</td>
               <td>${pill(!!item.streaming)}</td>
-              <td>${compact(item.total_tokens || 0)} <span class="muted">${compact(item.input_tokens || 0)}/${compact(item.output_tokens || 0)}</span></td>
+              <td>${compact(item.total_tokens || 0)} <span class="muted">${compact(item.input_tokens || 0)}/${compact(item.output_tokens || 0)}${Number(item.cache_read_tokens || 0) > 0 ? ` · ${compact(item.cache_read_tokens)} cached` : ''}</span></td>
               <td>${money(item.cost_usd || 0)}</td>
               <td>${compact(item.latency_ms || 0)} ms</td>
               <td class="wrap">${esc(item.error_text || '')}</td>
@@ -1761,6 +1765,8 @@ function afterRender() {
         display_name: val('model-display-name'),
         input_cost_per_million: num('model-input-cost'),
         output_cost_per_million: num('model-output-cost'),
+        cache_read_cost_per_million: optionalPrice(val('model-cache-read-cost')),
+        cache_write_cost_per_million: optionalPrice(val('model-cache-write-cost')),
         context_window: intNum('model-context'),
         fallback_routes: val('model-fallback-routes'),
         weighted_routes: val('model-weighted-routes'),
@@ -1782,6 +1788,8 @@ function afterRender() {
       body.id = id;
       body.input_cost_per_million = Number(body.input_cost_per_million || 0);
       body.output_cost_per_million = Number(body.output_cost_per_million || 0);
+      body.cache_read_cost_per_million = optionalPrice(body.cache_read_cost_per_million);
+      body.cache_write_cost_per_million = optionalPrice(body.cache_write_cost_per_million);
       body.context_window = Number.parseInt(body.context_window || '0', 10);
       body.retry_attempts = Number.parseInt(body.retry_attempts || '0', 10);
       body.request_timeout_ms = Number.parseInt(body.request_timeout_ms || '0', 10);
@@ -2273,6 +2281,12 @@ function checked(id) {
 
 function num(id) {
   return Number(val(id) || 0);
+}
+
+// A blank cache price means "use the provider default" and is sent as null.
+function optionalPrice(value) {
+  const text = String(value ?? '').trim();
+  return text === '' ? null : Number(text);
 }
 
 function intNum(id) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -35,11 +36,17 @@ type UsageRecord struct {
 	InputTokens  int
 	OutputTokens int
 	TotalTokens  int
-	CostUSD      float64
-	LatencyMS    int64
-	StatusCode   int
-	ErrorText    string
-	CreatedAt    time.Time
+	// CacheReadTokens and CacheWriteTokens are the portions of InputTokens
+	// served from or written to a provider prompt cache. ReasoningTokens is
+	// the portion of OutputTokens spent on model reasoning.
+	CacheReadTokens  int
+	CacheWriteTokens int
+	ReasoningTokens  int
+	CostUSD          float64
+	LatencyMS        int64
+	StatusCode       int
+	ErrorText        string
+	CreatedAt        time.Time
 }
 
 type UsageSummary struct {
@@ -118,11 +125,12 @@ func (s *Store) InsertUsage(ctx context.Context, r UsageRecord) error {
 	}
 	_, err := s.exec(ctx, `
 		INSERT INTO usage_ledger
-		(id, request_id, user_id, username, department, api_key_id, provider_id, model, protocol, input_tokens, output_tokens, total_tokens, cost_usd, latency_ms, status_code, error_text, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(id, request_id, user_id, username, department, api_key_id, provider_id, model, protocol, input_tokens, output_tokens, total_tokens,
+		 cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, latency_ms, status_code, error_text, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT DO NOTHING`,
 		r.ID, r.RequestID, r.UserID, r.Username, r.Department, r.APIKeyID, r.ProviderID, r.Model, r.Protocol,
-		r.InputTokens, r.OutputTokens, r.TotalTokens, r.CostUSD, r.LatencyMS, r.StatusCode, r.ErrorText, formatTime(now))
+		r.InputTokens, r.OutputTokens, r.TotalTokens, r.CacheReadTokens, r.CacheWriteTokens, r.ReasoningTokens, r.CostUSD, r.LatencyMS, r.StatusCode, r.ErrorText, formatTime(now))
 	return err
 }
 
@@ -506,9 +514,69 @@ func (s *Store) usageSummary(ctx context.Context, where string, args ...any) (Us
 	return summary, rows.Err()
 }
 
-func Cost(inputTokens, outputTokens int, m Model) float64 {
-	cost := (float64(inputTokens) * m.InputCostPerMillion / 1_000_000) + (float64(outputTokens) * m.OutputCostPerMillion / 1_000_000)
-	return roundCost(cost)
+// TokenCounts is the per-request token breakdown used for pricing. Input is
+// every input token, including CacheRead and CacheWrite, which are billed at
+// their own rates. Output includes any reasoning tokens.
+type TokenCounts struct {
+	Input      int
+	CacheRead  int
+	CacheWrite int
+	Output     int
+}
+
+// Anthropic prices prompt-cache reads at one tenth of the base input price
+// and five-minute cache writes at 1.25 times it.
+const (
+	anthropicCacheReadMultiplier  = 0.10
+	anthropicCacheWriteMultiplier = 1.25
+)
+
+// CachePricing returns the per-million prices applied to cache-read and
+// cache-write input tokens. A price set on the model always wins. When it is
+// unset, Claude models default to Anthropic's published multipliers of the
+// input price and every other model is charged the plain input price.
+func CachePricing(route RoutedModel) (read, write float64) {
+	m := route.Model
+	read, write = m.InputCostPerMillion, m.InputCostPerMillion
+	if usesAnthropicCachePricing(route) {
+		read = m.InputCostPerMillion * anthropicCacheReadMultiplier
+		write = m.InputCostPerMillion * anthropicCacheWriteMultiplier
+	}
+	if m.CacheReadCostPerMillion != nil {
+		read = *m.CacheReadCostPerMillion
+	}
+	if m.CacheWriteCostPerMillion != nil {
+		write = *m.CacheWriteCostPerMillion
+	}
+	return read, write
+}
+
+func usesAnthropicCachePricing(route RoutedModel) bool {
+	switch route.Provider.Type {
+	case "anthropic", "azure-anthropic":
+		return true
+	case "bedrock":
+		return strings.Contains(strings.ToLower(route.Model.ModelID), "anthropic.")
+	default:
+		return false
+	}
+}
+
+// Cost prices one request. Cached input tokens are billed at the cache rates
+// from CachePricing and the remaining input tokens at the input rate.
+func Cost(tokens TokenCounts, route RoutedModel) float64 {
+	m := route.Model
+	// The cache counts are portions of Input, so clamp them to it.
+	input := max(tokens.Input, 0)
+	cacheRead := min(max(tokens.CacheRead, 0), input)
+	cacheWrite := min(max(tokens.CacheWrite, 0), input-cacheRead)
+	uncached := input - cacheRead - cacheWrite
+	readPrice, writePrice := CachePricing(route)
+	cost := float64(uncached)*m.InputCostPerMillion +
+		float64(cacheRead)*readPrice +
+		float64(cacheWrite)*writePrice +
+		float64(tokens.Output)*m.OutputCostPerMillion
+	return roundCost(cost / 1_000_000)
 }
 
 func IsPriced(m Model) bool {

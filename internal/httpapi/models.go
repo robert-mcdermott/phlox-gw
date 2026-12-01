@@ -252,14 +252,17 @@ func (s *Server) modelFromRequest(w http.ResponseWriter, r *http.Request, pathID
 		DisplayName          string  `json:"display_name"`
 		InputCostPerMillion  float64 `json:"input_cost_per_million"`
 		OutputCostPerMillion float64 `json:"output_cost_per_million"`
-		ContextWindow        int     `json:"context_window"`
-		SupportsStreaming    bool    `json:"supports_streaming"`
-		Enabled              bool    `json:"enabled"`
-		FallbackRoutes       string  `json:"fallback_routes"`
-		WeightedRoutes       string  `json:"weighted_routes"`
-		RetryAttempts        int     `json:"retry_attempts"`
-		RequestTimeoutMS     int     `json:"request_timeout_ms"`
-		HealthRoutingEnabled *bool   `json:"health_routing_enabled"`
+		// Null or omitted cache prices use the provider default.
+		CacheReadCostPerMillion  *float64 `json:"cache_read_cost_per_million"`
+		CacheWriteCostPerMillion *float64 `json:"cache_write_cost_per_million"`
+		ContextWindow            int      `json:"context_window"`
+		SupportsStreaming        bool     `json:"supports_streaming"`
+		Enabled                  bool     `json:"enabled"`
+		FallbackRoutes           string   `json:"fallback_routes"`
+		WeightedRoutes           string   `json:"weighted_routes"`
+		RetryAttempts            int      `json:"retry_attempts"`
+		RequestTimeoutMS         int      `json:"request_timeout_ms"`
+		HealthRoutingEnabled     *bool    `json:"health_routing_enabled"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return store.Model{}, false
@@ -282,7 +285,9 @@ func (s *Server) modelFromRequest(w http.ResponseWriter, r *http.Request, pathID
 		respondError(w, http.StatusBadRequest, "provider_id and model_id are required")
 		return store.Model{}, false
 	}
-	if req.InputCostPerMillion < 0 || req.OutputCostPerMillion < 0 {
+	if req.InputCostPerMillion < 0 || req.OutputCostPerMillion < 0 ||
+		(req.CacheReadCostPerMillion != nil && *req.CacheReadCostPerMillion < 0) ||
+		(req.CacheWriteCostPerMillion != nil && *req.CacheWriteCostPerMillion < 0) {
 		respondError(w, http.StatusBadRequest, "model prices cannot be negative")
 		return store.Model{}, false
 	}
@@ -311,40 +316,44 @@ func (s *Server) modelFromRequest(w http.ResponseWriter, r *http.Request, pathID
 		healthRoutingEnabled = *req.HealthRoutingEnabled
 	}
 	return store.Model{
-		ID:                   id,
-		ProviderID:           providerID,
-		ModelID:              modelID,
-		Route:                route,
-		DisplayName:          displayName,
-		InputCostPerMillion:  req.InputCostPerMillion,
-		OutputCostPerMillion: req.OutputCostPerMillion,
-		ContextWindow:        req.ContextWindow,
-		SupportsStreaming:    req.SupportsStreaming,
-		Enabled:              req.Enabled,
-		FallbackRoutes:       req.FallbackRoutes,
-		WeightedRoutes:       req.WeightedRoutes,
-		RetryAttempts:        req.RetryAttempts,
-		RequestTimeoutMS:     req.RequestTimeoutMS,
-		HealthRoutingEnabled: healthRoutingEnabled,
+		ID:                       id,
+		ProviderID:               providerID,
+		ModelID:                  modelID,
+		Route:                    route,
+		DisplayName:              displayName,
+		InputCostPerMillion:      req.InputCostPerMillion,
+		OutputCostPerMillion:     req.OutputCostPerMillion,
+		CacheReadCostPerMillion:  req.CacheReadCostPerMillion,
+		CacheWriteCostPerMillion: req.CacheWriteCostPerMillion,
+		ContextWindow:            req.ContextWindow,
+		SupportsStreaming:        req.SupportsStreaming,
+		Enabled:                  req.Enabled,
+		FallbackRoutes:           req.FallbackRoutes,
+		WeightedRoutes:           req.WeightedRoutes,
+		RetryAttempts:            req.RetryAttempts,
+		RequestTimeoutMS:         req.RequestTimeoutMS,
+		HealthRoutingEnabled:     healthRoutingEnabled,
 	}, true
 }
 
 func modelAuditDetails(m store.Model) map[string]any {
 	return map[string]any{
-		"id":                      m.ID,
-		"provider_id":             m.ProviderID,
-		"model_id":                m.ModelID,
-		"route":                   m.Route,
-		"display_name":            m.DisplayName,
-		"input_cost_per_million":  m.InputCostPerMillion,
-		"output_cost_per_million": m.OutputCostPerMillion,
-		"context_window":          m.ContextWindow,
-		"supports_streaming":      m.SupportsStreaming,
-		"enabled":                 m.Enabled,
-		"fallback_routes":         m.FallbackRoutes,
-		"weighted_routes":         m.WeightedRoutes,
-		"retry_attempts":          m.RetryAttempts,
-		"request_timeout_ms":      m.RequestTimeoutMS,
-		"health_routing_enabled":  m.HealthRoutingEnabled,
+		"id":                           m.ID,
+		"provider_id":                  m.ProviderID,
+		"model_id":                     m.ModelID,
+		"route":                        m.Route,
+		"display_name":                 m.DisplayName,
+		"input_cost_per_million":       m.InputCostPerMillion,
+		"output_cost_per_million":      m.OutputCostPerMillion,
+		"cache_read_cost_per_million":  m.CacheReadCostPerMillion,
+		"cache_write_cost_per_million": m.CacheWriteCostPerMillion,
+		"context_window":               m.ContextWindow,
+		"supports_streaming":           m.SupportsStreaming,
+		"enabled":                      m.Enabled,
+		"fallback_routes":              m.FallbackRoutes,
+		"weighted_routes":              m.WeightedRoutes,
+		"retry_attempts":               m.RetryAttempts,
+		"request_timeout_ms":           m.RequestTimeoutMS,
+		"health_routing_enabled":       m.HealthRoutingEnabled,
 	}
 }

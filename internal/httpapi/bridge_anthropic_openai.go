@@ -434,9 +434,11 @@ func anthropicResponseFromOpenAI(route store.RoutedModel, body []byte) ([]byte, 
 		}
 		content = append(content, toolContent...)
 	}
-	usage, _ := raw["usage"].(map[string]any)
-	inputTokens := intValue(firstPresent(usage, "prompt_tokens", "input_tokens"))
-	outputTokens := intValue(firstPresent(usage, "completion_tokens", "output_tokens"))
+	usage := parseOpenAIUsage(body)
+	if usage.Input == 0 && usage.Output == 0 {
+		// Some OpenAI-compatible servers answer with Anthropic-style keys.
+		usage = parseAnthropicUsage(body)
+	}
 	id, _ := raw["id"].(string)
 	if id == "" {
 		id = "msg_" + requestID()
@@ -453,10 +455,7 @@ func anthropicResponseFromOpenAI(route store.RoutedModel, body []byte) ([]byte, 
 		"content":       content,
 		"stop_reason":   anthropicStopReason(finishReason),
 		"stop_sequence": nil,
-		"usage": map[string]any{
-			"input_tokens":  inputTokens,
-			"output_tokens": outputTokens,
-		},
+		"usage":         anthropicUsageObject(usage),
 	}
 	return json.Marshal(response)
 }
