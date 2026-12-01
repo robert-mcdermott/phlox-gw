@@ -539,17 +539,20 @@ footer{border-top:1px solid var(--border);padding:44px 0;background:var(--bg-sof
     </div>
     <div class="grid">
       <div class="card reveal"><div class="ico">🔐</div><h3>Entra ID &amp; OIDC SSO</h3><p>Browser SSO with any OIDC identity provider. Auto-provisioning on first login, department claim mapping for chargeback, and group-based admin role mapping. Local accounts work too.</p></div>
-      <div class="card reveal"><div class="ico">💰</div><h3>Cost accounting &amp; chargeback</h3><p>Per-user and per-department monthly chargeback from an append-only usage ledger, with per-model USD pricing per million tokens. CSV download for finance, JSON API for automation.</p></div>
+      <div class="card reveal"><div class="ico">💰</div><h3>Cost accounting &amp; chargeback</h3><p>Per-user and per-department monthly chargeback from an append-only usage ledger, with per-model USD pricing per million tokens, including separate rates for prompt-cache reads and writes. CSV download for finance, JSON API for automation.</p></div>
       <div class="card reveal"><div class="ico">⛔</div><h3>Budgets with real enforcement</h3><p>Monthly budgets per user, department, and API key with hard-limit enforcement — not just alerts. Burn-down views show spend, remaining budget, and projected month-end run rate.</p></div>
       <div class="card reveal"><div class="ico">⏱️</div><h3>Rate limits at every scope</h3><p>RPM and TPM controls by user, department, provider, model, and API key. Blunt one noisy script without throttling the whole org.</p></div>
       <div class="card reveal"><div class="ico">🔀</div><h3>Smart routing &amp; failover</h3><p>Stable route aliases like <code>chat/default</code>, ordered fallbacks, retries, per-attempt timeouts, health-aware routing, and weighted traffic splits — swap providers without touching clients.</p></div>
       <div class="card reveal"><div class="ico">🛡️</div><h3>Built-in guardrails</h3><p>Detect emails, phone numbers, SSNs, credit cards, API keys, and custom regex patterns. Redact or block on input and output, with an admin preview tool for testing policies before saving.</p></div>
       <div class="card reveal"><div class="ico">🔑</div><h3>User-owned API keys</h3><p>Self-service key minting, rotation, and expiration. Admin key inventory with per-key model allowlists, budgets, and rate limits.</p></div>
       <div class="card reveal"><div class="ico">📈</div><h3>Observability included</h3><p>Operations dashboards for cost, tokens, requests, errors, and latency, plus Prometheus metrics and OpenTelemetry traces for your existing monitoring stack.</p></div>
-      <div class="card reveal"><div class="ico">📜</div><h3>Immutable audit log</h3><p>Every login, admin action, and API-key lifecycle event recorded with actor, target, details, and source IP.</p></div>
+      <div class="card reveal"><div class="ico">📜</div><h3>Immutable audit log</h3><p>Every login, admin action, and API-key lifecycle event recorded with actor, target, details, and source IP. Forwarding headers are honored only from proxies you name, so callers cannot choose the address recorded for them.</p></div>
       <div class="card reveal"><div class="ico">🕵️</div><h3>Private by design</h3><p>Request metadata search and CSV export without storing prompt text, response bodies, image bytes, tool contents, or secrets — by default.</p></div>
       <div class="card reveal"><div class="ico">🧪</div><h3>Admin playground</h3><p>Send test chat messages through any model route to validate providers and models end to end — no API key required.</p></div>
       <div class="card reveal"><div class="ico">📦</div><h3>Signed config export</h3><p>Ed25519-signed, sanitized configuration export for review, backup, and environment promotion — secrets and credentials never leave the box.</p></div>
+      <div class="card reveal"><div class="ico">🔒</div><h3>Credentials encrypted at rest</h3><p>Provider API keys and cloud credentials are encrypted with AES-256-GCM under a key kept outside the database, so a database copy or backup alone does not expose them. Key rotation is built in.</p></div>
+      <div class="card reveal"><div class="ico">🧮</div><h3>Prompt-cache-aware billing</h3><p>Cached input and reasoning tokens are recorded separately for OpenAI-compatible, Anthropic, and Bedrock routes, and cached input is billed at cache rates — so coding-agent traffic is charged what the provider charges.</p></div>
+      <div class="card reveal"><div class="ico">🧱</div><h3>Hardened admin console</h3><p>Dashboard sessions live in an HttpOnly cookie that page scripts cannot read, state-changing requests must be same-origin, and a Content Security Policy allows only the console’s own scripts.</p></div>
     </div>
   </div>
 </section>
@@ -568,6 +571,7 @@ footer{border-top:1px solid var(--border);padding:44px 0;background:var(--bg-sof
           <li><strong>Monthly chargeback</strong> by department and user, with CSV download and a JSON API for financial-system integration.</li>
           <li><strong>Hard budget enforcement</strong> — when a user, department, or key hits its cap, requests stop. No surprise invoices.</li>
           <li><strong>Burn-down &amp; projections</strong> — current spend, remaining budget, daily average, and projected month-end run rate per scope.</li>
+          <li><strong>Prompt caching priced correctly</strong> — cache reads and writes are counted separately from ordinary input and billed at their own per-model rates.</li>
           <li><strong>Accurate even for local models</strong> — when a provider omits usage data, tokens are estimated in memory so cost never silently drops to zero.</li>
         </ul>
       </div>
@@ -848,7 +852,7 @@ if ($Actual -ne $Expected) { throw "Checksum verification failed" }
       </div>
       <ol class="qs-steps reveal">
         <li><h4>Install and run</h4><p>Use the checksum-verifying shell installer on macOS, Linux, or WSL, or the PowerShell workflow on native Windows. SQLite means zero infrastructure to start.</p></li>
-        <li><h4>Add providers &amp; models</h4><p>Point at OpenAI, Anthropic, Azure, Bedrock, Gemini, or your local Ollama/vLLM. Keys can live in env vars — stored secrets are write-only and never returned to the browser.</p></li>
+        <li><h4>Add providers &amp; models</h4><p>Point at OpenAI, Anthropic, Azure, Bedrock, Gemini, or your local Ollama/vLLM. Keys can live in env vars — stored secrets are encrypted at rest, write-only, and never returned to the browser.</p></li>
         <li><h4>Set prices, budgets &amp; limits</h4><p>USD per million tokens per model, monthly caps per user/department/key, RPM &amp; TPM limits at any scope.</p></li>
         <li><h4>Validate in the playground</h4><p>Test every route from the admin UI before a single client connects — no API key needed.</p></li>
         <li><h4>Point your apps at it</h4><p>Swap the base URL in any OpenAI or Anthropic SDK. Existing code keeps working; governance turns on.</p></li>
