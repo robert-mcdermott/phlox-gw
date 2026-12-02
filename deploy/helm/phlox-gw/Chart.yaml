@@ -6,7 +6,7 @@ type: application
 version: 0.1.0
 # The Phlox-GW release this chart deploys by default. It must equal the
 # repository's VERSION file; CI checks that it does.
-appVersion: "v0.2.0"
+appVersion: "v0.3.0"
 home: https://github.com/robert-mcdermott/phlox-gw
 sources:
   - https://github.com/robert-mcdermott/phlox-gw
