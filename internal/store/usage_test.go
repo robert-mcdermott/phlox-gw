@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"math"
 	"path/filepath"
 	"testing"
 	"time"
@@ -76,6 +77,39 @@ func TestCostPricesCachedInputTokens(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := Cost(tokens, tt.route); got != tt.want {
 				t.Fatalf("Cost() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCachePricingUsesPerModelClaudeReadRates(t *testing.T) {
+	tests := []struct {
+		name      string
+		provider  string
+		modelID   string
+		wantRead  float64
+		wantWrite float64
+	}{
+		// Input price is $4 per million in every case.
+		{name: "default claude read rate", provider: "anthropic", modelID: "claude-opus-5", wantRead: 0.4, wantWrite: 5},
+		{name: "older sonnet", provider: "anthropic", modelID: "claude-sonnet-4-6", wantRead: 0.4, wantWrite: 5},
+		{name: "opus 5.5", provider: "anthropic", modelID: "claude-opus-5-5", wantRead: 0.2, wantWrite: 5},
+		{name: "sonnet 5.5", provider: "anthropic", modelID: "claude-sonnet-5-5", wantRead: 0.2, wantWrite: 5},
+		{name: "fable 5.2", provider: "anthropic", modelID: "claude-fable-5-2", wantRead: 0.1, wantWrite: 5},
+		{name: "fable 5.1", provider: "anthropic", modelID: "claude-fable-5-1", wantRead: 0.1, wantWrite: 5},
+		{name: "mythos 5.2", provider: "anthropic", modelID: "claude-mythos-5-2", wantRead: 0.1, wantWrite: 5},
+		{name: "fable 5 keeps the default", provider: "anthropic", modelID: "claude-fable-5", wantRead: 0.4, wantWrite: 5},
+		{name: "bedrock id with prefix", provider: "bedrock", modelID: "us.anthropic.claude-opus-5-5", wantRead: 0.2, wantWrite: 5},
+		{name: "mixed case id", provider: "azure-anthropic", modelID: "Claude-Sonnet-5-5", wantRead: 0.2, wantWrite: 5},
+		{name: "custom deployment name falls back", provider: "azure-anthropic", modelID: "prod-claude", wantRead: 0.4, wantWrite: 5},
+		{name: "non-claude provider ignores the table", provider: "openai", modelID: "claude-opus-5-5", wantRead: 4, wantWrite: 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			route := RoutedModel{Provider: Provider{Type: tt.provider}, Model: Model{ModelID: tt.modelID, InputCostPerMillion: 4}}
+			read, write := CachePricing(route)
+			if math.Abs(read-tt.wantRead) > 1e-9 || math.Abs(write-tt.wantWrite) > 1e-9 {
+				t.Fatalf("CachePricing = read %v, write %v; want %v, %v", read, write, tt.wantRead, tt.wantWrite)
 			}
 		})
 	}
