@@ -101,8 +101,8 @@ Supporting files: **`auth.go`** (local login and the full OIDC/Entra ID
 flow), **`analytics.go`** (usage summaries, drilldowns, chargeback,
 audit-log and request-log reads/CSV, and the `audit()` writer),
 **`playground.go`** (admin playground chat), **`cluster.go`** (heartbeats,
-node status, readiness gating), **`config_export.go`** (signed config
-export), **`types.go`** (small shared types like `upstreamResult`), and
+node status, readiness gating), **`config_export.go`** and **`config_import.go`** (signed config export, and
+import as a verified, previewed, all-or-nothing change set), **`types.go`** (small shared types like `upstreamResult`), and
 **`server.go`** (the `Options`/`Server` structs, DI interfaces for Bedrock
 and OIDC, mux wiring, `/health` and `/ready`).
 

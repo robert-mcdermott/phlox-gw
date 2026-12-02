@@ -10,6 +10,17 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ### Added
 
+- Signed configuration import. An export can be imported from `Admin -> Configuration` or
+  the API to restore a gateway, or to promote configuration to another gateway that
+  trusts the signer through the new `PHLOX_GW_CONFIG_TRUSTED_KEYS` setting. Every import
+  is previewed first, runs in `merge` or `replace` mode, and is applied as one
+  transaction. Exports from unknown signers and exports changed after signing are
+  refused. See
+  [Signed Configuration Import](docs/OPERATIONS.md#signed-configuration-import).
+- Configuration exports now include the access key ID of Bedrock providers that use
+  access keys, and the project, location, and authentication method of Vertex AI
+  providers. Secret keys are still never exported.
+
 - Google Vertex AI providers. The `vertex` type serves Gemini and other publisher models
   through Vertex AI's OpenAI-compatible endpoint, and `vertex-anthropic` serves Claude.
   Both authenticate with a service-account key stored encrypted on the provider, or with

@@ -192,8 +192,9 @@ Phlox-GW provides:
   bytes, tool contents, API keys, or provider secrets by default.
 - Built-in guardrail policy controls for PII/API-key detection, request redaction or
   blocking, and response redaction or non-stream blocking.
-- Signed, sanitized admin configuration export for review, backup, and environment
-  promotion without exporting secrets or user credentials.
+- Signed, sanitized admin configuration export and import for review, backup, restore,
+  and promotion between environments, without exporting secrets or user credentials.
+  Imports are previewed before they are applied and accepted only from trusted signers.
 - A browser dashboard embedded into the same Go binary as the gateway API.
 - A SQLite database that can live next to the application binary or in a configured data
   directory.
@@ -533,6 +534,7 @@ Core environment variables:
 | `PHLOX_GW_DEPLOYMENT_MODE` | `single-sqlite`, or `single-postgres` when `PHLOX_GW_DATABASE_URL` is set | Deployment mode. Supports `single-sqlite`, `single-postgres`, and `cluster-postgres`. |
 | `PHLOX_GW_INSTANCE_ID` | derived from hostname and process id | Node identity shown in logs and Admin -> Cluster. Set a stable value in cluster mode. |
 | `PHLOX_GW_CONFIG_SIGNING_KEY_FILE` | `<PHLOX_GW_DATA_DIR>/phlox-gw-signing-key.json` | Optional shared Ed25519 signing key file for signed admin config exports. In cluster mode, mount the same file on every node. |
+| `PHLOX_GW_CONFIG_TRUSTED_KEYS` | empty | Comma-separated public keys of other gateways whose signed configuration exports this gateway accepts for import. |
 | `PHLOX_GW_SECRETS_KEY_FILE` | `<PHLOX_GW_DATA_DIR>/phlox-gw-secrets.key` | Key file that encrypts provider credentials stored in the database. Generated on first start for a single node; cluster nodes must share one. `PHLOX_GW_SECRETS_KEY` supplies the key directly instead. |
 | `PHLOX_GW_TRUSTED_PROXIES` | empty | Reverse proxy addresses or CIDR ranges whose `X-Forwarded-For` and `X-Real-IP` headers are honored for audit and request log client IPs. Forwarding headers from any other peer are ignored. |
 
@@ -659,6 +661,6 @@ For a deeper code map — the gateway request lifecycle, per-file responsibiliti
 
 ## Current Roadmap Focus
 
-The gateway foundation, guardrails, observability, signed configuration export, optional
-Postgres, and first cluster deployment support are in place. The next major implementation
+The gateway foundation, guardrails, observability, signed configuration export and import,
+optional Postgres, and first cluster deployment support are in place. The next major implementation
 areas are external secrets management and later semantic response caching.

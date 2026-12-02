@@ -274,9 +274,11 @@ one replica, upgrade, and scale back up.
 - The chart is installed from the repository. It is not yet published to a chart
   repository or as an OCI artifact.
 - In cluster mode each pod generates its own configuration-export signing key, so a
-  signed export verifies only against the pod that produced it. If you rely on signed
-  exports, mount a shared key file with `extraVolumes` and `extraVolumeMounts` and point
-  `PHLOX_GW_CONFIG_SIGNING_KEY_FILE` at it through `extraEnv`.
+  signed export verifies only against, and can be imported only by, the pod that produced
+  it. If you rely on signed exports, mount a shared key file with `extraVolumes` and
+  `extraVolumeMounts` and point `PHLOX_GW_CONFIG_SIGNING_KEY_FILE` at it through
+  `extraEnv`. To accept exports from another gateway, set `PHLOX_GW_CONFIG_TRUSTED_KEYS`
+  through `extraEnv`.
 - The image has no shell, so `kubectl exec` and `kubectl cp` do not work against it. Use
   `kubectl logs`, the dashboard, and the `/health` and `/ready` endpoints to inspect it.
 - The chart does not deploy Postgres. Use a managed database or an operator.

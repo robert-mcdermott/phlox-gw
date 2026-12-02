@@ -37,23 +37,16 @@ func (s *Server) createBudget(w http.ResponseWriter, r *http.Request, admin stor
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.ScopeType != "user" && req.ScopeType != "department" {
-		respondError(w, http.StatusBadRequest, "scope_type must be user or department")
+	b, err := normalizeBudget(store.Budget{ScopeType: req.ScopeType, ScopeValue: req.ScopeValue, LimitUSD: req.LimitUSD, WarnPct: req.WarnPct, IsActive: true})
+	if err != nil {
+		respondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if strings.TrimSpace(req.ScopeValue) == "" || req.LimitUSD <= 0 {
-		respondError(w, http.StatusBadRequest, "scope_value and positive limit_usd are required")
-		return
-	}
-	if req.WarnPct <= 0 {
-		req.WarnPct = 90
-	}
-	id, err := auth.RandomID("budget")
+	b.ID, err = auth.RandomID("budget")
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "could not allocate budget id")
 		return
 	}
-	b := store.Budget{ID: id, ScopeType: req.ScopeType, ScopeValue: req.ScopeValue, LimitUSD: req.LimitUSD, WarnPct: req.WarnPct, IsActive: true}
 	if err := s.store.CreateBudget(r.Context(), b); err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			respondError(w, http.StatusConflict, "budget already exists for this scope")
@@ -77,18 +70,11 @@ func (s *Server) updateBudget(w http.ResponseWriter, r *http.Request, admin stor
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.ScopeType != "user" && req.ScopeType != "department" {
-		respondError(w, http.StatusBadRequest, "scope_type must be user or department")
+	b, err := normalizeBudget(store.Budget{ID: r.PathValue("id"), ScopeType: req.ScopeType, ScopeValue: req.ScopeValue, LimitUSD: req.LimitUSD, WarnPct: req.WarnPct, IsActive: req.IsActive})
+	if err != nil {
+		respondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if strings.TrimSpace(req.ScopeValue) == "" || req.LimitUSD <= 0 {
-		respondError(w, http.StatusBadRequest, "scope_value and positive limit_usd are required")
-		return
-	}
-	if req.WarnPct <= 0 {
-		req.WarnPct = 90
-	}
-	b := store.Budget{ID: r.PathValue("id"), ScopeType: req.ScopeType, ScopeValue: req.ScopeValue, LimitUSD: req.LimitUSD, WarnPct: req.WarnPct, IsActive: req.IsActive}
 	if err := s.store.UpdateBudget(r.Context(), b); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			respondError(w, http.StatusNotFound, "budget not found")
@@ -117,6 +103,21 @@ func (s *Server) deleteBudget(w http.ResponseWriter, r *http.Request, admin stor
 	}
 	s.audit(r, admin, "budget.delete", "budget", id, id, nil)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// normalizeBudget validates a submitted budget and fills in its default
+// warning threshold.
+func normalizeBudget(b store.Budget) (store.Budget, error) {
+	if b.ScopeType != "user" && b.ScopeType != "department" {
+		return store.Budget{}, errors.New("scope_type must be user or department")
+	}
+	if strings.TrimSpace(b.ScopeValue) == "" || b.LimitUSD <= 0 {
+		return store.Budget{}, errors.New("scope_value and positive limit_usd are required")
+	}
+	if b.WarnPct <= 0 {
+		b.WarnPct = 90
+	}
+	return b, nil
 }
 
 func budgetAuditDetails(b store.Budget) map[string]any {

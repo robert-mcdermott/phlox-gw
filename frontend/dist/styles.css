@@ -1354,6 +1354,30 @@ select {
   color: var(--red);
 }
 
+.import-plan {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.import-warnings {
+  border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.import-warnings ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.import-warnings li + li {
+  margin-top: 4px;
+}
+
 .error {
   color: var(--red);
   min-height: 20px;

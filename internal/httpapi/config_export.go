@@ -68,6 +68,7 @@ type adminProviderConfigExport struct {
 	BetaPrefixes    string `json:"beta_header_prefixes,omitempty"`
 	AWSRegion       string `json:"aws_region,omitempty"`
 	AWSAuthMethod   string `json:"aws_auth_method,omitempty"`
+	AWSAccessKeyID  string `json:"aws_access_key_id,omitempty"`
 	GCPProject      string `json:"gcp_project,omitempty"`
 	GCPLocation     string `json:"gcp_location,omitempty"`
 	GCPAuthMethod   string `json:"gcp_auth_method,omitempty"`
@@ -248,7 +249,7 @@ func (s *Server) adminConfigExportPayload(ctx context.Context) (adminConfigExpor
 		},
 		Notes: []string{
 			"Provider api_key_env values are exported so target environments can provide secrets through environment variables.",
-			"Providers that used a direct stored API key are marked direct-redacted and need their secret re-entered after import or restore.",
+			"Providers that used a stored credential are marked redacted and are imported disabled until the credential is entered again.",
 			"The signature covers version, kind, generated_at, and payload.",
 		},
 	}, nil
@@ -267,6 +268,7 @@ func exportProviders(providers []store.Provider) []adminProviderConfigExport {
 			BetaPrefixes:    p.BetaHeaderPrefixes,
 			AWSRegion:       p.AWSRegion,
 			AWSAuthMethod:   p.AWSAuthMethod,
+			AWSAccessKeyID:  p.AWSAccessKeyID,
 			GCPProject:      p.GCPProject,
 			GCPLocation:     p.GCPLocation,
 			GCPAuthMethod:   p.GCPAuthMethod,
