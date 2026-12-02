@@ -170,6 +170,8 @@ Phlox-GW provides:
   Bedrock Converse and ConverseStream.
 - Azure support for both Azure OpenAI deployments and Claude models in Azure AI Foundry.
 - Google Gemini support through the Gemini API with AI Studio API keys.
+- Google Vertex AI support for Gemini and Claude models, using a service-account key or
+  the gateway's own Google Cloud identity.
 - Provider and model catalog management from the admin UI.
 - Admin playground for sending test chat messages through any model route to validate
   providers and models without minting an API key.
@@ -404,6 +406,8 @@ Provider rows describe where Phlox-GW sends requests after model routing.
 | `azure-openai` | `https://myresource.openai.azure.com` | Azure OpenAI deployments via the per-deployment data-plane API with `api-key` auth. |
 | `azure-anthropic` | `https://myresource.services.ai.azure.com/anthropic` | Claude deployments in Azure AI Foundry, called through the Anthropic Messages API. Client `anthropic-beta` header values are filtered to Foundry-supported features (overridable per provider) so strict header validation doesn't 400 clients like Claude Code. |
 | `google` | blank | Google Gemini with AI Studio API keys; blank defaults to Google's OpenAI-compatible endpoint. |
+| `vertex` | blank | Gemini and other publisher models on Google Vertex AI in the configured project and location, with Google Cloud credentials. |
+| `vertex-anthropic` | blank | Claude models on Google Vertex AI in the configured project and location, with Google Cloud credentials. |
 | `bedrock` | blank | Calls Bedrock in the configured AWS region using one of three authentication methods. |
 
 Provider API keys can be stored directly or referenced through an environment variable.
@@ -416,7 +420,7 @@ handling, backup, and rotation.
 The [Provider Setup Guide](docs/PROVIDERS.md) has a field-by-field table for every
 provider type — OpenAI-compatible services (including Ollama, vLLM, LM Studio,
 OpenRouter, and LiteLLM), Anthropic, Azure OpenAI, Claude in Azure AI Foundry, Google
-Gemini, and AWS Bedrock's three authentication methods.
+Gemini, Google Vertex AI, and AWS Bedrock's three authentication methods.
 
 ## Models And Routes
 

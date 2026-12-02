@@ -68,6 +68,9 @@ type adminProviderConfigExport struct {
 	BetaPrefixes    string `json:"beta_header_prefixes,omitempty"`
 	AWSRegion       string `json:"aws_region,omitempty"`
 	AWSAuthMethod   string `json:"aws_auth_method,omitempty"`
+	GCPProject      string `json:"gcp_project,omitempty"`
+	GCPLocation     string `json:"gcp_location,omitempty"`
+	GCPAuthMethod   string `json:"gcp_auth_method,omitempty"`
 	Enabled         bool   `json:"enabled"`
 	SecretSource    string `json:"secret_source"`
 }
@@ -233,7 +236,7 @@ func (s *Server) adminConfigExportPayload(ctx context.Context) (adminConfigExpor
 		RateLimits:    exportRateLimits(rateLimits),
 		Guardrails:    exportGuardrails(guardrails),
 		Excluded: []string{
-			"provider direct API key values",
+			"provider direct API key values, AWS secret keys, and Google Cloud service-account keys",
 			"users and password hashes",
 			"user-minted API keys and key hashes",
 			"sessions",
@@ -264,6 +267,9 @@ func exportProviders(providers []store.Provider) []adminProviderConfigExport {
 			BetaPrefixes:    p.BetaHeaderPrefixes,
 			AWSRegion:       p.AWSRegion,
 			AWSAuthMethod:   p.AWSAuthMethod,
+			GCPProject:      p.GCPProject,
+			GCPLocation:     p.GCPLocation,
+			GCPAuthMethod:   p.GCPAuthMethod,
 			Enabled:         p.Enabled,
 			SecretSource:    providerSecretSource(p),
 		})
@@ -281,6 +287,12 @@ func providerSecretSource(p store.Provider) string {
 		default:
 			return "aws-credential-chain"
 		}
+	}
+	if isVertexProvider(p) {
+		if p.GCPAuthMethod == vertexAuthServiceAccount {
+			return "gcp-service-account-redacted"
+		}
+		return "gcp-application-default"
 	}
 	if strings.TrimSpace(p.APIKeyEnv) != "" {
 		return "environment"

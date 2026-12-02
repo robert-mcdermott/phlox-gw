@@ -615,7 +615,7 @@ func CachePricing(route RoutedModel) (read, write float64) {
 
 func usesAnthropicCachePricing(route RoutedModel) bool {
 	switch route.Provider.Type {
-	case "anthropic", "azure-anthropic":
+	case "anthropic", "azure-anthropic", "vertex-anthropic":
 		return true
 	case "bedrock":
 		return strings.Contains(strings.ToLower(route.Model.ModelID), "anthropic.")

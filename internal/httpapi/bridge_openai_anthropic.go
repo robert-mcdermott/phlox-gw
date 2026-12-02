@@ -479,8 +479,8 @@ func (s *Server) proxyOpenAIViaAnthropicStream(w http.ResponseWriter, r *http.Re
 		return http.StatusBadRequest, nil, err.Error()
 	}
 	anthropicRaw["stream"] = true
-	anthropicRaw["model"] = route.Model.ModelID
-	endpoint := anthropicMessagesEndpoint(route.Provider)
+	setAnthropicUpstreamModel(route.Provider, anthropicRaw, route.Model.ModelID)
+	endpoint := anthropicMessagesEndpoint(route, true)
 	ctx, finishTrace := s.upstreamTrace(r.Context(), route, "openai", "chat.completions.stream.translate_anthropic")
 	start := time.Now()
 	var resp *http.Response
@@ -503,8 +503,7 @@ func (s *Server) proxyOpenAIViaAnthropicStream(w http.ResponseWriter, r *http.Re
 		req.Header.Set("User-Agent", "Phlox-GW/0.1")
 		req.Header.Set("anthropic-version", "2023-06-01")
 		s.setUpstreamAnthropicBetaHeader(req, route.Provider, r.Header)
-		setAnthropicAuthHeader(req, route.Provider)
-		resp, err = s.httpClient.Do(req)
+		resp, err = s.sendUpstream(req, route.Provider)
 		if err != nil {
 			finishTrace(http.StatusBadGateway, err.Error(), time.Since(start))
 			openAIError(w, http.StatusBadGateway, err.Error(), "provider_error")

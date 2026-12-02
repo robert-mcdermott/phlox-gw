@@ -140,19 +140,19 @@ func (s *Server) runModelHealthCheck(parent context.Context, route store.RoutedM
 	case "openai":
 		endpoint = openAIChatEndpoint(route.Provider, route.Model.ModelID)
 		payload = map[string]any{
-			"model":       route.Model.ModelID,
+			"model":       openAIUpstreamModel(route.Provider, route.Model.ModelID),
 			"messages":    []map[string]string{{"role": "user", "content": "Reply with exactly: OK"}},
 			"temperature": 0,
 			"max_tokens":  8,
 			"stream":      false,
 		}
 	case "anthropic":
-		endpoint = anthropicMessagesEndpoint(route.Provider)
+		endpoint = anthropicMessagesEndpoint(route, false)
 		payload = map[string]any{
-			"model":      route.Model.ModelID,
 			"max_tokens": 8,
 			"messages":   []map[string]string{{"role": "user", "content": "Reply with exactly: OK"}},
 		}
+		setAnthropicUpstreamModel(route.Provider, payload, route.Model.ModelID)
 	default:
 		result.Error = "unsupported provider type"
 		return result
@@ -175,14 +175,11 @@ func (s *Server) runModelHealthCheck(parent context.Context, route store.RoutedM
 		req.Header.Set("Content-Type", "application/json")
 		if protocol == "anthropic" {
 			req.Header.Set("anthropic-version", "2023-06-01")
-			setAnthropicAuthHeader(req, route.Provider)
-		} else {
-			setOpenAIAuthHeader(req, route.Provider)
 		}
 		req.Header.Set("User-Agent", "Phlox-GW/0.1")
 
 		start := time.Now()
-		resp, err := s.httpClient.Do(req)
+		resp, err := s.sendUpstream(req, route.Provider)
 		result.LatencyMS = time.Since(start).Milliseconds()
 		if err != nil {
 			result.Error = err.Error()

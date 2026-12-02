@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/robert-mcdermott/phlox-gw/internal/secrets"
 )
 
 // providerSecretColumns are the provider columns that hold credentials and
 // are encrypted at rest.
-var providerSecretColumns = []string{"api_key", "aws_secret_access_key", "aws_session_token", "bedrock_api_key"}
+var providerSecretColumns = []string{"api_key", "aws_secret_access_key", "aws_session_token", "bedrock_api_key", "gcp_credentials_json"}
 
 // SetSecretBox enables encryption of provider credentials. Call
 // ProtectStoredSecrets afterwards to encrypt values that are already stored.
@@ -30,6 +31,7 @@ func providerSecretFields(p *Provider) map[string]*string {
 		"aws_secret_access_key": &p.AWSSecretAccessKey,
 		"aws_session_token":     &p.AWSSessionToken,
 		"bedrock_api_key":       &p.BedrockAPIKey,
+		"gcp_credentials_json":  &p.GCPCredentialsJSON,
 	}
 }
 
@@ -95,16 +97,20 @@ func (s *Store) ProtectStoredSecrets(ctx context.Context, discardUnreadable bool
 	}
 	type stored struct {
 		providerID string
-		values     [4]string
+		values     []string
 	}
-	rows, err := s.query(ctx, `SELECT id, api_key, aws_secret_access_key, aws_session_token, bedrock_api_key FROM providers ORDER BY id`)
+	rows, err := s.query(ctx, `SELECT id, `+strings.Join(providerSecretColumns, ", ")+` FROM providers ORDER BY id`)
 	if err != nil {
 		return result, err
 	}
 	var providers []stored
 	for rows.Next() {
-		var item stored
-		if err := rows.Scan(&item.providerID, &item.values[0], &item.values[1], &item.values[2], &item.values[3]); err != nil {
+		item := stored{values: make([]string, len(providerSecretColumns))}
+		targets := []any{&item.providerID}
+		for i := range item.values {
+			targets = append(targets, &item.values[i])
+		}
+		if err := rows.Scan(targets...); err != nil {
 			rows.Close()
 			return result, err
 		}

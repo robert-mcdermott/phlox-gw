@@ -85,7 +85,7 @@ func (s *Server) countTokensUpstream(parent context.Context, route store.RoutedM
 	ctx, cancel := context.WithTimeout(parent, countTokensTimeout)
 	defer cancel()
 	ctx, finishTrace := s.upstreamTrace(ctx, route, "anthropic", "count_tokens")
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, anthropicMessagesEndpoint(route.Provider)+"/count_tokens", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, anthropicCountTokensEndpoint(route.Provider), bytes.NewReader(body))
 	if err != nil {
 		finishTrace(http.StatusInternalServerError, err.Error(), 0)
 		return 0, nil, false
@@ -98,10 +98,9 @@ func (s *Server) countTokensUpstream(parent context.Context, route store.RoutedM
 	}
 	req.Header.Set("anthropic-version", version)
 	s.setUpstreamAnthropicBetaHeader(req, route.Provider, inbound)
-	setAnthropicAuthHeader(req, route.Provider)
 
 	start := time.Now()
-	resp, err := s.httpClient.Do(req)
+	resp, err := s.sendUpstream(req, route.Provider)
 	latency := time.Since(start)
 	if err != nil {
 		finishTrace(http.StatusBadGateway, err.Error(), latency)
@@ -119,11 +118,25 @@ func (s *Server) countTokensUpstream(parent context.Context, route store.RoutedM
 		// The provider does not offer token counting.
 		return 0, nil, false
 	}
+	if route.Provider.Type == "vertex-anthropic" && resp.StatusCode != http.StatusOK && !looksLikeAnthropicError(responseBody) {
+		// Vertex AI counts tokens in only some locations, and reports that in
+		// Google's error format, which an Anthropic client cannot read.
+		return 0, nil, false
+	}
 	if resp.StatusCode >= 500 {
 		// A provider outage should not stop an agent that only wants a size.
 		return 0, nil, false
 	}
 	return resp.StatusCode, responseBody, true
+}
+
+// looksLikeAnthropicError reports whether a response body is an error in the
+// Anthropic Messages format.
+func looksLikeAnthropicError(body []byte) bool {
+	var parsed struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(body, &parsed) == nil && parsed.Type == "error"
 }
 
 // estimateAnthropicInputTokens approximates the input tokens of an Anthropic

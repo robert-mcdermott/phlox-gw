@@ -64,6 +64,10 @@
   release workflow, with a Docker Compose example and a Helm chart covering single-node
   SQLite and multi-replica Postgres deployments.
 
+- [x] Google Vertex AI provider types for Gemini and other publisher models (`vertex`) and
+  Claude (`vertex-anthropic`), authenticated with a stored service-account key or
+  Application Default Credentials.
+
 ## Next
 
 - External secrets management (Vault and AWS Secrets Manager backends) for provider
@@ -86,7 +90,7 @@
     helper fetches from the gateway, so users supply only the gateway URL.
 - Native Responses API pass-through to providers that implement it, to keep hosted tools,
   reasoning items, and server-side conversation state that translation cannot carry.
-- Embeddings for Bedrock embedding models.
+- Embeddings for Bedrock and Vertex AI embedding models.
 
 ## Later
 
@@ -98,8 +102,6 @@
   admin/user split.
 - SCIM or Microsoft Graph sync for departments and groups after Entra ID SSO.
 - External guardrail/policy plugins (webhook policy engine) and richer policy composition.
-- Google Vertex AI provider adapter (project/region endpoints with OAuth or
-  service-account credentials; the API-key Gemini API is already supported).
 - Additional modalities (images, audio) as demand warrants.
 
 ## Principles

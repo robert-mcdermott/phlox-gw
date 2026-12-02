@@ -44,7 +44,7 @@ func (s *Server) openAIEmbeddings(w http.ResponseWriter, r *http.Request, user s
 	candidates := plan.Candidates
 	route := candidates[0]
 	if !providerSupportsEmbeddings(route.Provider) {
-		openAIError(w, http.StatusBadRequest, "embeddings are supported only for models on OpenAI-compatible providers", "invalid_request_error")
+		openAIError(w, http.StatusBadRequest, "embeddings are supported only for models on OpenAI-compatible providers, not including Vertex AI", "invalid_request_error")
 		return
 	}
 	if blocked, status, reason, typ := s.checkRouteAdmission(r.Context(), user, key, route); blocked {
@@ -57,7 +57,8 @@ func (s *Server) openAIEmbeddings(w http.ResponseWriter, r *http.Request, user s
 }
 
 func providerSupportsEmbeddings(p store.Provider) bool {
-	return providerProtocol(p) == "openai"
+	// Vertex AI's OpenAI-compatible endpoint is used for chat only.
+	return providerProtocol(p) == "openai" && p.Type != "vertex"
 }
 
 // executeEmbeddingsPlan walks the route candidates the way executeOpenAIPlan

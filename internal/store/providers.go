@@ -23,8 +23,13 @@ type Provider struct {
 	AWSSecretAccessKey  string     `json:"-"`
 	AWSSessionToken     string     `json:"-"`
 	BedrockAPIKey       string     `json:"-"`
+	GCPProject          string     `json:"gcp_project"`
+	GCPLocation         string     `json:"gcp_location"`
+	GCPAuthMethod       string     `json:"gcp_auth_method"`
+	GCPCredentialsJSON  string     `json:"-"`
 	HasAWSSecret        bool       `json:"has_aws_secret"`
 	HasBedrockAPIKey    bool       `json:"has_bedrock_api_key"`
+	HasGCPCredentials   bool       `json:"has_gcp_credentials"`
 	Enabled             bool       `json:"enabled"`
 	HealthStatus        string     `json:"health_status"`
 	ConsecutiveFailures int        `json:"consecutive_failures"`
@@ -63,9 +68,9 @@ func (s *Store) CreateProvider(ctx context.Context, p Provider) error {
 		return err
 	}
 	_, err = s.exec(ctx, `
-		INSERT INTO providers (id, name, type, base_url, api_key, api_key_env, azure_api_version, beta_header_prefixes, aws_region, aws_auth_method, aws_access_key_id, aws_secret_access_key, aws_session_token, bedrock_api_key, enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.ID, p.Name, p.Type, p.BaseURL, p.APIKey, p.APIKeyEnv, p.AzureAPIVersion, p.BetaHeaderPrefixes, p.AWSRegion, p.AWSAuthMethod, p.AWSAccessKeyID, p.AWSSecretAccessKey, p.AWSSessionToken, p.BedrockAPIKey, boolInt(p.Enabled), formatTime(now), formatTime(now))
+		INSERT INTO providers (id, name, type, base_url, api_key, api_key_env, azure_api_version, beta_header_prefixes, aws_region, aws_auth_method, aws_access_key_id, aws_secret_access_key, aws_session_token, bedrock_api_key, gcp_project, gcp_location, gcp_auth_method, gcp_credentials_json, enabled, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.Name, p.Type, p.BaseURL, p.APIKey, p.APIKeyEnv, p.AzureAPIVersion, p.BetaHeaderPrefixes, p.AWSRegion, p.AWSAuthMethod, p.AWSAccessKeyID, p.AWSSecretAccessKey, p.AWSSessionToken, p.BedrockAPIKey, p.GCPProject, p.GCPLocation, p.GCPAuthMethod, p.GCPCredentialsJSON, boolInt(p.Enabled), formatTime(now), formatTime(now))
 	if isUniqueErr(err) {
 		return ErrConflict
 	}
@@ -78,6 +83,7 @@ type ProviderSecretUpdate struct {
 	APIKey         bool
 	AWSCredentials bool
 	BedrockAPIKey  bool
+	GCPCredentials bool
 }
 
 func (s *Store) UpdateProvider(ctx context.Context, p Provider, secrets ProviderSecretUpdate) error {
@@ -86,8 +92,8 @@ func (s *Store) UpdateProvider(ctx context.Context, p Provider, secrets Provider
 	if err != nil {
 		return err
 	}
-	set := []string{"name = ?", "type = ?", "base_url = ?", "api_key_env = ?", "azure_api_version = ?", "beta_header_prefixes = ?", "aws_region = ?", "aws_auth_method = ?", "aws_access_key_id = ?", "enabled = ?", "updated_at = ?"}
-	args := []any{p.Name, p.Type, p.BaseURL, p.APIKeyEnv, p.AzureAPIVersion, p.BetaHeaderPrefixes, p.AWSRegion, p.AWSAuthMethod, p.AWSAccessKeyID, boolInt(p.Enabled), formatTime(now)}
+	set := []string{"name = ?", "type = ?", "base_url = ?", "api_key_env = ?", "azure_api_version = ?", "beta_header_prefixes = ?", "aws_region = ?", "aws_auth_method = ?", "aws_access_key_id = ?", "gcp_project = ?", "gcp_location = ?", "gcp_auth_method = ?", "enabled = ?", "updated_at = ?"}
+	args := []any{p.Name, p.Type, p.BaseURL, p.APIKeyEnv, p.AzureAPIVersion, p.BetaHeaderPrefixes, p.AWSRegion, p.AWSAuthMethod, p.AWSAccessKeyID, p.GCPProject, p.GCPLocation, p.GCPAuthMethod, boolInt(p.Enabled), formatTime(now)}
 	if secrets.APIKey {
 		set = append(set, "api_key = ?")
 		args = append(args, p.APIKey)
@@ -99,6 +105,10 @@ func (s *Store) UpdateProvider(ctx context.Context, p Provider, secrets Provider
 	if secrets.BedrockAPIKey {
 		set = append(set, "bedrock_api_key = ?")
 		args = append(args, p.BedrockAPIKey)
+	}
+	if secrets.GCPCredentials {
+		set = append(set, "gcp_credentials_json = ?")
+		args = append(args, p.GCPCredentialsJSON)
 	}
 	args = append(args, p.ID)
 	res, err := s.exec(ctx, `UPDATE providers SET `+strings.Join(set, ", ")+` WHERE id = ?`, args...)
@@ -198,9 +208,9 @@ func (s *Store) DeleteProvider(ctx context.Context, id string) error {
 	return tx.Commit()
 }
 
-const providerColumns = `id, name, type, base_url, api_key, api_key_env, azure_api_version, beta_header_prefixes, aws_region, aws_auth_method, aws_access_key_id, aws_secret_access_key, aws_session_token, bedrock_api_key, enabled, health_status, consecutive_failures, last_health_check_at, last_error, circuit_open_until, created_at, updated_at`
+const providerColumns = `id, name, type, base_url, api_key, api_key_env, azure_api_version, beta_header_prefixes, aws_region, aws_auth_method, aws_access_key_id, aws_secret_access_key, aws_session_token, bedrock_api_key, gcp_project, gcp_location, gcp_auth_method, gcp_credentials_json, enabled, health_status, consecutive_failures, last_health_check_at, last_error, circuit_open_until, created_at, updated_at`
 
-const providerColumnsAliased = `p.id, p.name, p.type, p.base_url, p.api_key, p.api_key_env, p.azure_api_version, p.beta_header_prefixes, p.aws_region, p.aws_auth_method, p.aws_access_key_id, p.aws_secret_access_key, p.aws_session_token, p.bedrock_api_key, p.enabled, p.health_status, p.consecutive_failures, p.last_health_check_at, p.last_error, p.circuit_open_until, p.created_at, p.updated_at`
+const providerColumnsAliased = `p.id, p.name, p.type, p.base_url, p.api_key, p.api_key_env, p.azure_api_version, p.beta_header_prefixes, p.aws_region, p.aws_auth_method, p.aws_access_key_id, p.aws_secret_access_key, p.aws_session_token, p.bedrock_api_key, p.gcp_project, p.gcp_location, p.gcp_auth_method, p.gcp_credentials_json, p.enabled, p.health_status, p.consecutive_failures, p.last_health_check_at, p.last_error, p.circuit_open_until, p.created_at, p.updated_at`
 
 // scanProvider reads a provider row and decrypts its stored credentials.
 func (s *Store) scanProvider(row scanner) (Provider, error) {
@@ -219,7 +229,7 @@ func scanProviderRow(row scanner) (Provider, error) {
 	var enabled int
 	var lastCheck, circuitOpen sql.NullString
 	var created, updated string
-	err := row.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &p.APIKey, &p.APIKeyEnv, &p.AzureAPIVersion, &p.BetaHeaderPrefixes, &p.AWSRegion, &p.AWSAuthMethod, &p.AWSAccessKeyID, &p.AWSSecretAccessKey, &p.AWSSessionToken, &p.BedrockAPIKey, &enabled, &p.HealthStatus, &p.ConsecutiveFailures, &lastCheck, &p.LastError, &circuitOpen, &created, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &p.APIKey, &p.APIKeyEnv, &p.AzureAPIVersion, &p.BetaHeaderPrefixes, &p.AWSRegion, &p.AWSAuthMethod, &p.AWSAccessKeyID, &p.AWSSecretAccessKey, &p.AWSSessionToken, &p.BedrockAPIKey, &p.GCPProject, &p.GCPLocation, &p.GCPAuthMethod, &p.GCPCredentialsJSON, &enabled, &p.HealthStatus, &p.ConsecutiveFailures, &lastCheck, &p.LastError, &circuitOpen, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Provider{}, ErrNotFound
 	}

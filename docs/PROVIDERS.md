@@ -13,12 +13,14 @@ provider type with the exact values to enter in each field.
 | `azure-openai` | `https://myresource.openai.azure.com` | Azure OpenAI deployments via the per-deployment data-plane API. |
 | `azure-anthropic` | `https://myresource.services.ai.azure.com/anthropic` | Claude deployments in Azure AI Foundry via the Anthropic Messages API. |
 | `google` | blank | Google Gemini through the Gemini API (AI Studio API keys). |
+| `vertex` | blank | Gemini and other publisher models on Google Vertex AI, with Google Cloud credentials instead of an API key. |
+| `vertex-anthropic` | blank | Claude models on Google Vertex AI, with Google Cloud credentials instead of an API key. |
 | `bedrock` | blank | AWS Bedrock in the configured region; no base URL or API-key field. |
 
 ## API Keys And Secrets
 
-Every non-Bedrock provider accepts either a direct API key or an environment variable
-reference:
+Every provider except Bedrock and Vertex AI accepts either a direct API key or an
+environment variable reference:
 
 - **API key env var**: the name of an environment variable (for example `OPENAI_API_KEY`)
   that holds the key on the machine running Phlox-GW. Preferred for production because
@@ -26,8 +28,8 @@ reference:
 - **Direct API key**: the key itself, stored on the gateway. Convenient for local
   testing. When both are set, the environment variable wins.
 
-Stored secrets (direct API keys, AWS secret keys, session tokens, and Bedrock API keys)
-are write-only in the admin UI: they are never returned to the browser, and saving a
+Stored secrets (direct API keys, AWS secret keys, session tokens, Bedrock API keys, and
+Google Cloud service-account keys) are write-only in the admin UI: they are never returned to the browser, and saving a
 provider with a blank secret field keeps the stored value. They are encrypted in the
 database; see [Provider Credential Encryption](OPERATIONS.md#provider-credential-encryption). Changing a provider's type or
 authentication method clears credentials that no longer apply.
@@ -194,9 +196,89 @@ Google's OpenAI-compatible surface with standard Bearer authentication.
 Streamed requests automatically ask Gemini to include token usage in the final stream
 chunk, so streaming usage is billed from real counts.
 
-Google's **Vertex AI** is a different service: it uses GCP project- and region-scoped
-endpoints with OAuth or service-account credentials rather than API keys, and is not yet
-supported (see the roadmap).
+Google's **Vertex AI** is a different service with its own provider types; see the next
+section.
+
+## Google Vertex AI
+
+Vertex AI uses Google Cloud project- and location-scoped endpoints and Google Cloud
+credentials instead of API keys. Two provider types cover it, because the models behind
+it speak two protocols:
+
+| Provider type | Models | How they are called |
+| --- | --- | --- |
+| `vertex` | Gemini and other publisher models | Vertex AI's OpenAI-compatible chat completions endpoint |
+| `vertex-anthropic` | Claude | The Anthropic Messages protocol, through `rawPredict` and `streamRawPredict` |
+
+Create one provider of each type if you use both. As with every provider type, models on
+either one can be called from the OpenAI-compatible and the Anthropic-compatible client
+endpoints.
+
+| Field | Value |
+| --- | --- |
+| Type | Google Vertex AI (`vertex`) or Vertex AI Anthropic (`vertex-anthropic`) |
+| Authentication | Application Default Credentials or a service-account key; see below |
+| Google Cloud project | The project ID, for example `my-project`. Blank uses the project named in the service-account key. |
+| Location | `global` when blank. A multi-region (`us`, `eu`) or a region such as `us-east5` or `europe-west1`. |
+| Endpoint override | Leave blank to use the public Vertex AI endpoint for the location. Set it to reach Vertex AI another way, for example through a Private Service Connect endpoint. The project and location path is appended to it. |
+| Model: upstream model id (`vertex`) | `publisher/model`, for example `google/gemini-3.5-flash`. A name without a publisher is sent as `google/{name}`. |
+| Model: upstream model id (`vertex-anthropic`) | The Vertex AI model ID, for example `claude-sonnet-5-5` or `claude-haiku-4-5@20251001`. |
+
+The gateway builds the request URL from the project and location:
+
+- `global` uses `aiplatform.googleapis.com`.
+- `us` and `eu` use `aiplatform.us.rep.googleapis.com` and
+  `aiplatform.eu.rep.googleapis.com`.
+- Any other location is treated as a region and uses
+  `{location}-aiplatform.googleapis.com`.
+
+Which models a location serves is decided by Google. Check the model's page in the
+Google Cloud console; newer Claude models are served only from `global`, `us`, and `eu`.
+
+### Authentication Methods
+
+The gateway exchanges Google Cloud credentials for a short-lived access token with the
+`https://www.googleapis.com/auth/cloud-platform` scope, caches it, and renews it before
+it expires. The identity needs permission to call the models, for example the
+`Vertex AI User` role (`roles/aiplatform.user`) on the project.
+
+**Application Default Credentials** (default). No credentials are stored on the provider.
+The gateway uses the identity of its own environment, found in this order:
+
+1. The credentials file named by the `GOOGLE_APPLICATION_CREDENTIALS` environment
+   variable.
+2. The file written by `gcloud auth application-default login`.
+3. The service account attached to the Compute Engine VM, Cloud Run service, or GKE
+   workload the gateway runs on.
+
+This is the right choice on Google Cloud, where it needs no key at all, and it is the way
+to use Workload Identity Federation from outside Google Cloud.
+
+**Service-account key.** Paste the whole JSON key file of a service account into the
+provider. It is encrypted before it is stored, like every other stored credential, and is
+never returned to the browser. Leave the field blank when editing to keep the stored key.
+Only service-account keys are accepted here; other credential file types work through
+Application Default Credentials.
+
+### Vertex AI Behavior
+
+- Streamed `vertex` requests ask for token usage in the final stream chunk, so streaming
+  usage is billed from real counts.
+- For `vertex-anthropic`, the gateway moves the model into the request URL and adds the
+  `anthropic_version` Vertex AI requires. Clients send ordinary Anthropic requests.
+- Client `anthropic-beta` header values are filtered to a built-in list of features
+  Vertex AI supports, the same way as for
+  [Azure AI Foundry](#anthropic-beta-header-filtering). Vertex AI does not offer the
+  Files API, server-side tools, or the Message Batches API. The list can be overridden
+  per provider.
+- Prompt caching for Claude on Vertex AI is priced with the same default cache rates as
+  other Claude routes.
+- Token counting (`/anthropic/v1/messages/count_tokens`) is answered by Vertex AI in the
+  locations that offer it and by the gateway's estimate elsewhere.
+- Embeddings are not yet supported on Vertex AI providers.
+- A credential problem, such as a deleted key or a missing role, is reported to the
+  client as a provider error that names the cause, and counts against the provider's
+  health like any other failed call.
 
 ## AWS Bedrock
 

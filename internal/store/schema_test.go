@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -138,6 +139,66 @@ func TestMigrateAzureEraProviderTypeCheckAcceptsGoogle(t *testing.T) {
 		Enabled: true,
 	}); err != nil {
 		t.Fatalf("CreateProvider google on migrated db: %v", err)
+	}
+}
+
+// A database created before the Vertex AI provider types existed has a type
+// CHECK that rejects them and no Google Cloud columns.
+func TestMigrateGoogleEraProviderTableAcceptsVertex(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "google-era.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	ddl := providersTableDDL("providers")
+	for _, added := range []string{
+		", 'vertex', 'vertex-anthropic'",
+		"gcp_project TEXT NOT NULL DEFAULT '',",
+		"gcp_location TEXT NOT NULL DEFAULT '',",
+		"gcp_auth_method TEXT NOT NULL DEFAULT '',",
+		"gcp_credentials_json TEXT NOT NULL DEFAULT '',",
+	} {
+		if !strings.Contains(ddl, added) {
+			t.Fatalf("current providers DDL no longer contains %q; update this test", added)
+		}
+		ddl = strings.Replace(ddl, added, "", 1)
+	}
+	if _, err := db.ExecContext(ctx, ddl); err != nil {
+		t.Fatalf("create google-era table: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO providers (id, name, type, base_url, api_key, created_at, updated_at)
+		VALUES ('gemini', 'Gemini', 'google', 'https://generativelanguage.googleapis.com/v1beta/openai', 'stored-key', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert google provider: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close raw db: %v", err)
+	}
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open after google-era schema: %v", err)
+	}
+	defer s.Close()
+	existing, err := s.GetProvider(ctx, "gemini")
+	if err != nil {
+		t.Fatalf("GetProvider existing: %v", err)
+	}
+	if existing.Type != "google" || existing.APIKey != "stored-key" {
+		t.Fatalf("existing provider changed by migration: %#v", existing)
+	}
+	for _, providerType := range []string{"vertex", "vertex-anthropic"} {
+		want := Provider{ID: providerType, Name: providerType, Type: providerType, GCPProject: "my-project", GCPLocation: "global", GCPAuthMethod: "service_account", GCPCredentialsJSON: `{"type":"service_account"}`, Enabled: true}
+		if err := s.CreateProvider(ctx, want); err != nil {
+			t.Fatalf("CreateProvider %s on migrated db: %v", providerType, err)
+		}
+		got, err := s.GetProvider(ctx, providerType)
+		if err != nil {
+			t.Fatalf("GetProvider %s: %v", providerType, err)
+		}
+		if got.GCPProject != want.GCPProject || got.GCPLocation != want.GCPLocation || got.GCPAuthMethod != want.GCPAuthMethod || got.GCPCredentialsJSON != want.GCPCredentialsJSON {
+			t.Fatalf("%s settings did not round trip: %#v", providerType, got)
+		}
 	}
 }
 

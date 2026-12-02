@@ -49,24 +49,25 @@ func secretTestProvider(id string) Provider {
 		AWSSecretAccessKey: id + "-aws-secret",
 		AWSSessionToken:    id + "-session-token",
 		BedrockAPIKey:      id + "-bedrock-key",
+		GCPCredentialsJSON: `{"type":"service_account","private_key":"` + id + `-gcp-private-key"}`,
 	}
 }
 
 // rawProviderSecrets reads the credential columns exactly as stored.
 func rawProviderSecrets(t *testing.T, s *Store, id string) map[string]string {
 	t.Helper()
-	var apiKey, awsSecret, sessionToken, bedrockKey string
-	err := s.queryRow(context.Background(), `SELECT api_key, aws_secret_access_key, aws_session_token, bedrock_api_key FROM providers WHERE id = ?`, id).
-		Scan(&apiKey, &awsSecret, &sessionToken, &bedrockKey)
+	var apiKey, awsSecret, sessionToken, bedrockKey, gcpCredentials string
+	err := s.queryRow(context.Background(), `SELECT api_key, aws_secret_access_key, aws_session_token, bedrock_api_key, gcp_credentials_json FROM providers WHERE id = ?`, id).
+		Scan(&apiKey, &awsSecret, &sessionToken, &bedrockKey, &gcpCredentials)
 	if err != nil {
 		t.Fatalf("raw provider read: %v", err)
 	}
-	return map[string]string{"api_key": apiKey, "aws_secret_access_key": awsSecret, "aws_session_token": sessionToken, "bedrock_api_key": bedrockKey}
+	return map[string]string{"api_key": apiKey, "aws_secret_access_key": awsSecret, "aws_session_token": sessionToken, "bedrock_api_key": bedrockKey, "gcp_credentials_json": gcpCredentials}
 }
 
 func assertProviderSecrets(t *testing.T, got, want Provider) {
 	t.Helper()
-	if got.APIKey != want.APIKey || got.AWSSecretAccessKey != want.AWSSecretAccessKey || got.AWSSessionToken != want.AWSSessionToken || got.BedrockAPIKey != want.BedrockAPIKey {
+	if got.APIKey != want.APIKey || got.AWSSecretAccessKey != want.AWSSecretAccessKey || got.AWSSessionToken != want.AWSSessionToken || got.BedrockAPIKey != want.BedrockAPIKey || got.GCPCredentialsJSON != want.GCPCredentialsJSON {
 		t.Fatalf("decrypted credentials do not match what was saved for provider %s", want.ID)
 	}
 }
@@ -183,8 +184,8 @@ func TestProtectStoredSecretsEncryptsExistingPlaintext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProtectStoredSecrets: %v", err)
 	}
-	if result.Encrypted != 4 || result.Rekeyed != 0 || len(result.Discarded) != 0 {
-		t.Fatalf("result = %#v, want 4 encrypted", result)
+	if result.Encrypted != 5 || result.Rekeyed != 0 || len(result.Discarded) != 0 {
+		t.Fatalf("result = %#v, want 5 encrypted", result)
 	}
 	for column, stored := range rawProviderSecrets(t, s, "legacy") {
 		if !secrets.IsSealed(stored) {
@@ -225,8 +226,8 @@ func TestProtectStoredSecretsRotatesKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProtectStoredSecrets: %v", err)
 	}
-	if result.Rekeyed != 4 || result.Encrypted != 0 {
-		t.Fatalf("result = %#v, want 4 rekeyed", result)
+	if result.Rekeyed != 5 || result.Encrypted != 0 {
+		t.Fatalf("result = %#v, want 5 rekeyed", result)
 	}
 
 	// The previous key is no longer needed.
@@ -282,8 +283,8 @@ func TestProtectStoredSecretsCanDiscardUnreadableCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProtectStoredSecrets: %v", err)
 	}
-	if len(result.Discarded) != 4 {
-		t.Fatalf("discarded = %v, want all four credentials", result.Discarded)
+	if len(result.Discarded) != 5 {
+		t.Fatalf("discarded = %v, want all five credentials", result.Discarded)
 	}
 	got, err := s.GetProvider(ctx, "p1")
 	if err != nil {

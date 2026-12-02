@@ -109,6 +109,10 @@ var columnMigrations = []columnMigration{
 	{table: "request_log", column: "cache_read_tokens", spec: "INTEGER NOT NULL DEFAULT 0"},
 	{table: "request_log", column: "cache_write_tokens", spec: "INTEGER NOT NULL DEFAULT 0"},
 	{table: "request_log", column: "reasoning_tokens", spec: "INTEGER NOT NULL DEFAULT 0"},
+	{table: "providers", column: "gcp_project", spec: "TEXT NOT NULL DEFAULT ''"},
+	{table: "providers", column: "gcp_location", spec: "TEXT NOT NULL DEFAULT ''"},
+	{table: "providers", column: "gcp_auth_method", spec: "TEXT NOT NULL DEFAULT ''"},
+	{table: "providers", column: "gcp_credentials_json", spec: "TEXT NOT NULL DEFAULT ''"},
 }
 
 func (s *Store) migrate(ctx context.Context) error {
@@ -132,7 +136,8 @@ func (s *Store) migrateTx(ctx context.Context, tx *sql.Tx) error {
 // migrateProviderTypeCheckSQLite rebuilds the providers table when its DDL
 // still carries a CHECK constraint that predates the newest provider types.
 // SQLite cannot alter CHECK constraints in place, so the table is copied.
-// 'google' is the newest type, so its absence marks a stale constraint.
+// 'vertex-anthropic' is the newest type, so its absence marks a stale
+// constraint.
 func (s *Store) migrateProviderTypeCheckSQLite(ctx context.Context) error {
 	var ddl sql.NullString
 	err := s.queryRow(ctx, `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'providers'`).Scan(&ddl)
@@ -142,7 +147,7 @@ func (s *Store) migrateProviderTypeCheckSQLite(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !strings.Contains(ddl.String, "CHECK") || strings.Contains(ddl.String, "'google'") {
+	if !strings.Contains(ddl.String, "CHECK") || strings.Contains(ddl.String, "'vertex-anthropic'") {
 		return nil
 	}
 	if _, err := s.exec(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
@@ -310,7 +315,7 @@ func (s *Store) ensureSeedData(adminPasswordHash string, requirePasswordChange b
 	return nil
 }
 
-const providerTypeCheck = `CHECK (type IN ('openai', 'anthropic', 'azure-openai', 'azure-anthropic', 'google', 'bedrock'))`
+const providerTypeCheck = `CHECK (type IN ('openai', 'anthropic', 'azure-openai', 'azure-anthropic', 'google', 'bedrock', 'vertex', 'vertex-anthropic'))`
 
 func providersTableDDL(name string) string {
 	return `CREATE TABLE IF NOT EXISTS ` + name + ` (
@@ -328,6 +333,10 @@ func providersTableDDL(name string) string {
 		aws_secret_access_key TEXT NOT NULL DEFAULT '',
 		aws_session_token TEXT NOT NULL DEFAULT '',
 		bedrock_api_key TEXT NOT NULL DEFAULT '',
+		gcp_project TEXT NOT NULL DEFAULT '',
+		gcp_location TEXT NOT NULL DEFAULT '',
+		gcp_auth_method TEXT NOT NULL DEFAULT '',
+		gcp_credentials_json TEXT NOT NULL DEFAULT '',
 		enabled INTEGER NOT NULL DEFAULT 1,
 		health_status TEXT NOT NULL DEFAULT 'unknown',
 		consecutive_failures INTEGER NOT NULL DEFAULT 0,

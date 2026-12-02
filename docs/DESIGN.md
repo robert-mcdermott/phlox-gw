@@ -147,6 +147,15 @@ Provider adapters are deliberately thin:
   surface (`https://generativelanguage.googleapis.com/v1beta/openai` by default) with
   Bearer authentication using a Google AI Studio API key. Streamed requests inject
   `stream_options.include_usage` so usage is captured from the final stream chunk.
+- `vertex`: speaks the OpenAI protocol against Vertex AI's OpenAI-compatible endpoint,
+  `{host}/v1/projects/{project}/locations/{location}/endpoints/openapi/chat/completions`,
+  where the host follows from the location. Model IDs are `publisher/model`.
+- `vertex-anthropic`: speaks the Anthropic Messages protocol against Claude on Vertex AI,
+  `.../publishers/anthropic/models/{model}:rawPredict` and `:streamRawPredict`. The model
+  moves from the request body to the URL and `anthropic_version` moves from a header to
+  the body. Both Vertex AI types authenticate with an OAuth access token obtained from a
+  stored service-account key or from Application Default Credentials; tokens are cached
+  per provider and refreshed before they expire.
 - `bedrock`: calls Bedrock Converse and ConverseStream in the provider `aws_region` using
   one of three per-provider auth methods: the AWS SDK default credential chain (env vars,
   shared config profiles, or an attached IAM role — the default), explicit access keys

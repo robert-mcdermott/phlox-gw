@@ -628,8 +628,8 @@ Create providers in `Admin -> Providers`.
 
 Per-provider setup instructions — with field-by-field tables for OpenAI-compatible
 services (OpenAI, Ollama, vLLM, LM Studio, LiteLLM, OpenRouter), Anthropic, Azure OpenAI,
-Claude in Azure AI Foundry, Google Gemini, and AWS Bedrock's three authentication
-methods — are in the [Provider Setup Guide](PROVIDERS.md).
+Claude in Azure AI Foundry, Google Gemini, Google Vertex AI, and AWS Bedrock's three
+authentication methods — are in the [Provider Setup Guide](PROVIDERS.md).
 
 Provider API keys can be entered directly or referenced through an environment variable
 set on the gateway host. Stored secrets are write-only in the admin UI: they are never
