@@ -8,6 +8,13 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `install.ps1`, a PowerShell installer for native Windows on x86-64 and ARM64. It
+  verifies the SHA-256 checksum and the binary's version before installing to
+  `%LocalAppData%\Programs\Phlox-GW`, adds that directory to the user `PATH`, and can
+  upgrade under a running gateway.
+
 ## [0.2.0] - 2026-12-02
 
 ### Upgrade notes

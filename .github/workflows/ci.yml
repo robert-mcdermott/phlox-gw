@@ -93,6 +93,32 @@ jobs:
           bash -n scripts/test-install.sh
           scripts/test-install.sh
 
+  installer-windows:
+    name: Installer (${{ matrix.os }}, ${{ matrix.shell }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - windows-11-arm
+        # Windows PowerShell 5.1 and PowerShell 7 differ in web requests,
+        # default encodings, and, on ARM64, in the architecture they report.
+        shell:
+          - powershell
+          - pwsh
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install, upgrade, and reject bad input
+        run: scripts/test-install.ps1
+
   race:
     name: Race detector
     runs-on: ubuntu-latest

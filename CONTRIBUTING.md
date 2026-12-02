@@ -69,7 +69,7 @@ Every pull request must pass these jobs:
 | Quality | Toolchain version, `gofmt`, frontend source and `dist` parity, `go vet`, and `go test` |
 | Race detector | `go test -race ./...` |
 | Vulnerability scan | `govulncheck` finds no reachable vulnerabilities |
-| Installer | `install.sh` works on Linux and macOS |
+| Installer | `install.sh` works on Linux and macOS, and `install.ps1` works on Windows x86-64 and ARM64 under Windows PowerShell 5.1 and PowerShell 7 |
 | Release build | All five release targets cross-compile and their checksums verify |
 
 ### Tests

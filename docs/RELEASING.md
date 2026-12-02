@@ -31,12 +31,15 @@ Each release contains:
 | `phlox-gw-windows-arm64.exe` | Windows ARM64 |
 | `checksums.txt` | SHA-256 hashes for all five binaries |
 
-The asset names are a public compatibility contract for `install.sh`, the README, and the
-product website. Update and test all three consumers before changing a filename.
+The asset names are a public compatibility contract for `install.sh`, `install.ps1`, the
+README, and the product website. Update and test all of these consumers before changing a
+filename.
 
-The repository-root `install.sh` is the stable macOS/Linux bootstrap installer. It is not
-currently a release asset: it selects one of the raw binaries above, verifies it against
-the release checksum manifest, and installs it under the canonical name `phlox-gw`.
+The repository-root `install.sh` and `install.ps1` are the stable bootstrap installers for
+macOS/Linux and Windows. They are not release assets: each selects one of the raw binaries
+above, verifies it against the release checksum manifest, and installs it under the
+canonical name `phlox-gw` or `phlox-gw.exe`. Because users run them from `main`, a change
+to either installer takes effect as soon as it merges, for every published release.
 
 The current binaries are not code-signed or notarized. Users downloading raw macOS or
 Linux binaries may need to make them executable with `chmod +x`.
@@ -51,7 +54,8 @@ Complete these steps regardless of which publishing path is used:
 4. Confirm the Go toolchain matches the exact version declared by `go.mod`.
 5. Complete the release-candidate checklist in `docs/RELEASE_PREFLIGHT.md`.
 6. Run `sh -n install.sh`, `bash -n scripts/test-install.sh`, and
-   `scripts/test-install.sh`.
+   `scripts/test-install.sh`. The Windows installer is exercised by the
+   `Installer (windows-*)` CI jobs, which install from the published releases.
 7. Prepare release notes using the checklist below.
 
 Do not release from a worktree with tracked or untracked changes. The release build script
