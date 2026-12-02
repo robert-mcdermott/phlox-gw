@@ -28,7 +28,10 @@ internal/secrets/    Encryption of stored provider credentials and secrets-key l
 internal/telemetry/  Prometheus metrics and OpenTelemetry tracing
 frontend/            Dashboard source (src/static) and built assets (dist/, embedded
                      into the binary via embed.go at the repo root)
-scripts/             Local run, release build, and demo seeding scripts
+scripts/             Local run, release build, demo seeding, and installer,
+                     container, and chart test scripts
+Dockerfile           Container image build (distroless, non-root)
+deploy/              Docker Compose example and the Helm chart
 ```
 
 There are only two big packages, and they have a strict one-way relationship:

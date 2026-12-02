@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write
+      packages: write
     env:
       GOVULNCHECK_VERSION: v1.10.0
 
@@ -102,6 +103,35 @@ jobs:
           echo "$actual"
           [[ "$actual" == "$expected"* ]]
           [[ "$actual" != *-dirty* ]]
+
+      - name: Lint and render the Helm chart
+        run: scripts/test-helm-chart.sh
+
+      - name: Log in to the container registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+
+      # The versioned tag is pushed here. The `latest` tag moves only when a
+      # person publishes the draft release; see image-latest.yml.
+      - name: Build and push the container image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx create --use --name release-builder
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg VERSION="${GITHUB_REF_NAME}" \
+            --build-arg COMMIT="${GITHUB_SHA::12}" \
+            --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --tag "${image}:${GITHUB_REF_NAME}" \
+            --push .
+
+      - name: Verify the pushed container image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME}"
+          docker pull "$image"
+          docker tag "$image" phlox-gw:release
+          scripts/test-container.sh phlox-gw:release
 
       - name: Create draft GitHub Release
         env:

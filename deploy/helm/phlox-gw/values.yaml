@@ -1,0 +1,139 @@
+# Phlox-GW Helm chart values.
+
+image:
+  repository: ghcr.io/robert-mcdermott/phlox-gw
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# How the gateway stores its data:
+#   single-sqlite     one pod, SQLite on a persistent volume (the default)
+#   single-postgres   one pod, Postgres database
+#   cluster-postgres  several pods sharing one Postgres database
+deploymentMode: single-sqlite
+
+# Number of gateway pods. Must be 1 unless deploymentMode is cluster-postgres.
+replicaCount: 1
+
+# Secret values the gateway needs. Either set them here, and the chart creates
+# a Secret, or create the Secret yourself and name it in existingSecret.
+secrets:
+  # HMAC secret for dashboard sessions. Required. Generate one with:
+  #   openssl rand -base64 48
+  sessionSecret: ""
+  # Key that encrypts provider credentials stored in the database: 32 bytes as
+  # base64. Required. Keep a copy outside the cluster: stored credentials
+  # cannot be read without it. Generate one with:
+  #   openssl rand -base64 32
+  secretsKey: ""
+  # Postgres connection URL. Required for the two postgres modes.
+  databaseUrl: ""
+
+# Name of an existing Secret to use instead of the values above. It must have
+# the keys `session-secret` and `secrets-key`, and `database-url` for the
+# postgres modes.
+existingSecret: ""
+
+# Addresses or CIDR ranges of the ingress controllers and load balancers in
+# front of the gateway. Forwarding headers are honored only from these, so
+# set it for audit and request logs to record the real client address.
+# Example: "10.42.0.0/16"
+trustedProxies: ""
+
+# Prometheus metrics endpoint.
+metrics:
+  enabled: false
+  path: /metrics
+
+# Extra environment variables for the gateway container, for example provider
+# API keys that provider profiles reference by name:
+#   extraEnv:
+#     - name: OPENAI_API_KEY
+#       valueFrom:
+#         secretKeyRef:
+#           name: llm-provider-keys
+#           key: openai
+extraEnv: []
+extraEnvFrom: []
+
+# Extra volumes and mounts for the gateway container, for example a shared
+# configuration-export signing key in cluster mode.
+extraVolumes: []
+extraVolumeMounts: []
+
+# The data volume holds the SQLite database (single-sqlite) and the
+# config-export signing key. In cluster-postgres mode each pod gets a
+# temporary volume instead.
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  # Use an existing PersistentVolumeClaim instead of creating one.
+  existingClaim: ""
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+# The gateway serves plain HTTP; terminate TLS at the ingress. Streaming
+# responses need response buffering turned off in the ingress controller.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  #  - host: llm.example.com
+  #    paths:
+  #      - path: /
+  #        pathType: Prefix
+  tls: []
+  #  - secretName: llm-example-com-tls
+  #    hosts:
+  #      - llm.example.com
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+resources: {}
+#  requests:
+#    cpu: 100m
+#    memory: 128Mi
+#  limits:
+#    memory: 512Mi
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# How long the gateway lets in-flight requests, including streams, finish
+# after a pod is asked to stop. Requests still running after that are cut off.
+shutdownTimeout: 30s
+
+# Seconds before Kubernetes kills a stopping pod. Keep it above shutdownTimeout.
+terminationGracePeriodSeconds: 45
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL

@@ -13,15 +13,18 @@ import (
 )
 
 type Config struct {
-	Addr                 string
-	DataDir              string
-	DBPath               string
-	Database             DatabaseConfig
-	Deployment           DeploymentConfig
-	SessionSecret        string
-	UsingDefaultSecret   bool
-	TrustedProxies       []netip.Prefix
-	Secrets              SecretsConfig
+	Addr               string
+	DataDir            string
+	DBPath             string
+	Database           DatabaseConfig
+	Deployment         DeploymentConfig
+	SessionSecret      string
+	UsingDefaultSecret bool
+	TrustedProxies     []netip.Prefix
+	Secrets            SecretsConfig
+	// ShutdownTimeout is how long in-flight requests are given to finish
+	// after the process is asked to stop.
+	ShutdownTimeout      time.Duration
 	ConfigSigningKeyFile string
 	OIDC                 OIDCConfig
 	Telemetry            TelemetryConfig
@@ -135,6 +138,7 @@ func Load() (Config, error) {
 		UsingDefaultSecret:   usingDefault,
 		TrustedProxies:       trustedProxies,
 		Secrets:              loadSecretsConfig(dataDir),
+		ShutdownTimeout:      shutdownTimeout(),
 		ConfigSigningKeyFile: strings.TrimSpace(os.Getenv("PHLOX_GW_CONFIG_SIGNING_KEY_FILE")),
 		OIDC:                 oidc,
 		Telemetry:            loadTelemetryConfig(),
@@ -407,6 +411,16 @@ func listEnv(key string) []string {
 		}
 	}
 	return values
+}
+
+const defaultShutdownTimeout = 10 * time.Second
+
+func shutdownTimeout() time.Duration {
+	timeout := durationEnv("PHLOX_GW_SHUTDOWN_TIMEOUT", defaultShutdownTimeout)
+	if timeout <= 0 {
+		return defaultShutdownTimeout
+	}
+	return timeout
 }
 
 func loadSecretsConfig(dataDir string) SecretsConfig {

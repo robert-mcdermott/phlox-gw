@@ -50,7 +50,9 @@ Complete these steps regardless of which publishing path is used:
 
 1. Merge the intended release changes into `main`.
 2. Confirm all required GitHub Actions jobs pass on the exact release commit.
-3. Update `VERSION` in a reviewed commit if the release version is changing.
+3. Update `VERSION` in a reviewed commit if the release version is changing, and set
+   `appVersion` in `deploy/helm/phlox-gw/Chart.yaml` to the same value. CI and the release
+   workflow fail if the two differ. Raise the chart's own `version` when the chart changed.
 4. Confirm the Go toolchain matches the exact version declared by `go.mod`.
 5. Complete the release-candidate checklist in `docs/RELEASE_PREFLIGHT.md`.
 6. Run `sh -n install.sh`, `bash -n scripts/test-install.sh`, and
@@ -288,10 +290,22 @@ tag matching `v*` is pushed, and it performs these steps in order:
 3. Builds all release targets with `scripts/build-release.sh --skip-frontend --clean`.
 4. Verifies `checksums.txt` and confirms the native binary reports the tag and is not
    marked `-dirty`.
-5. Creates a **draft** GitHub Release with the five binaries, `checksums.txt`, and
+5. Builds the container image for `linux/amd64` and `linux/arm64`, pushes it to
+   `ghcr.io/robert-mcdermott/phlox-gw:<tag>`, and runs `scripts/test-container.sh` against
+   the pushed image.
+6. Creates a **draft** GitHub Release with the five binaries, `checksums.txt`, and
    generated notes.
 
-Only the release job holds `contents: write`. Keep the pinned `govulncheck` version in the
+The versioned image tag is public as soon as the tag is pushed, before the draft is
+reviewed. The `latest` image tag is different: `.github/workflows/image-latest.yml` moves
+it only when the release is published, and never for a prerelease. If a draft is
+abandoned, delete its versioned image from the package's page on GitHub.
+
+The first time the workflow pushes the image, GitHub creates the container package as
+private. Open the package's settings once, change its visibility to public, and link it to
+this repository.
+
+Only the release job holds `contents: write` and `packages: write`. Keep the pinned `govulncheck` version in the
 release workflow and in `ci.yml` identical; Dependabot proposes GitHub Actions and Go module
 updates weekly through `.github/dependabot.yml`.
 

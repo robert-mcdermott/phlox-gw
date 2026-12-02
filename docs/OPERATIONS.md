@@ -271,6 +271,7 @@ data.
 | `PHLOX_GW_SECRETS_KEY` | empty | No | The same key supplied directly, as base64 or hex for 32 bytes. Takes precedence over the key file. |
 | `PHLOX_GW_SECRETS_KEY_PREVIOUS` | empty | During rotation | Space or comma separated older keys that can still decrypt stored credentials. |
 | `PHLOX_GW_SECRETS_DISCARD_UNREADABLE` | `false` | No | Recovery switch: clears stored credentials that cannot be decrypted instead of refusing to start. |
+| `PHLOX_GW_SHUTDOWN_TIMEOUT` | `10s` | No | How long in-flight requests, including streams, are given to finish after the process receives `SIGINT` or `SIGTERM`. |
 | `PHLOX_GW_TRUSTED_PROXIES` | empty | Behind a proxy | Space or comma separated IP addresses and CIDR ranges of reverse proxies and load balancers whose `X-Forwarded-For` and `X-Real-IP` headers are honored. See [Reverse Proxy And TLS](#reverse-proxy-and-tls). |
 
 The development session secret changes each process start. Users may be logged out after a

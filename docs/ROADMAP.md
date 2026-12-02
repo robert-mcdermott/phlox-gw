@@ -60,12 +60,15 @@
 - [x] PowerShell installer for native Windows.
 - [x] OpenAI Responses API surface, stateless, translated to the chat pipeline so it works
   with every provider type, with function tools and streaming.
+- [x] Official container image for `linux/amd64` and `linux/arm64`, published from the
+  release workflow, with a Docker Compose example and a Helm chart covering single-node
+  SQLite and multi-replica Postgres deployments.
 
 ## Next
 
 - External secrets management (Vault and AWS Secrets Manager backends) for provider
   credentials.
-- Official container image, Dockerfile, and Kubernetes/Helm deployment guidance.
+- Publishing the Helm chart as an OCI artifact, and signed images with provenance.
 - Signed configuration import/restore workflow to complete environment promotion.
 - Client setup helper for coding agents and SDK tools, delivered in stages:
   - A dashboard "Connect" view that shows ready-to-copy settings for popular coding agents

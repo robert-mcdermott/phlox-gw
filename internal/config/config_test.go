@@ -140,3 +140,20 @@ func TestParseTrustedProxiesEmptyTrustsNothing(t *testing.T) {
 		t.Fatalf("got %v, want no trusted proxies", prefixes)
 	}
 }
+
+func TestShutdownTimeout(t *testing.T) {
+	t.Setenv("PHLOX_GW_SHUTDOWN_TIMEOUT", "")
+	if got := shutdownTimeout(); got != 10*time.Second {
+		t.Fatalf("default = %v, want 10s", got)
+	}
+	t.Setenv("PHLOX_GW_SHUTDOWN_TIMEOUT", "45s")
+	if got := shutdownTimeout(); got != 45*time.Second {
+		t.Fatalf("configured = %v, want 45s", got)
+	}
+	for _, bad := range []string{"0s", "-5s", "soon"} {
+		t.Setenv("PHLOX_GW_SHUTDOWN_TIMEOUT", bad)
+		if got := shutdownTimeout(); got != 10*time.Second {
+			t.Fatalf("%q = %v, want the 10s default", bad, got)
+		}
+	}
+}

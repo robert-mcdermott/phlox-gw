@@ -10,6 +10,14 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ### Added
 
+- An official container image, `ghcr.io/robert-mcdermott/phlox-gw`, for `linux/amd64` and
+  `linux/arm64`. It is built on a distroless base, runs as a non-root user, and works with
+  a read-only root filesystem.
+- A Helm chart in `deploy/helm/phlox-gw` with single-node SQLite, single-node Postgres, and
+  multi-replica Postgres modes, and a Docker Compose example in `deploy/compose`.
+- `PHLOX_GW_SHUTDOWN_TIMEOUT`, which sets how long in-flight requests are given to finish
+  when the gateway is asked to stop. The default stays at 10 seconds.
+
 - `POST /v1/responses`, the OpenAI Responses API, for the SDKs and coding agents that use
   it instead of chat completions. Requests are translated to the chat pipeline, so they
   work with every provider type and inherit budgets, rate limits, guardrails, fallback

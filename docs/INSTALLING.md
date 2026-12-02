@@ -18,6 +18,10 @@ The shell installer, `install.sh`, supports macOS, Linux, and Windows Subsystem 
 ARM64, with Windows PowerShell 5.1 or PowerShell 7. Intel Macs are not supported
 because Phlox-GW does not currently publish a macOS AMD64 binary.
 
+Each release from v0.3.0 is also published as a Linux container image for x86-64 and
+ARM64, with a Helm chart for Kubernetes. See
+[Running Phlox-GW In Containers](CONTAINERS.md).
+
 ## Recommended Installation
 
 ### macOS, Linux, and WSL

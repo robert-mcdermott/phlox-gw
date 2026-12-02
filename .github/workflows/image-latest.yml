@@ -1,0 +1,42 @@
+name: Publish latest image tag
+
+# The release workflow pushes ghcr.io/<owner>/phlox-gw:<version> when a tag is
+# pushed, while the GitHub Release is still a draft. This workflow points the
+# `latest` tag at that image only when a person publishes the release, so
+# `latest` never moves ahead of a reviewed release.
+
+on:
+  release:
+    types:
+      - published
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-latest
+  cancel-in-progress: false
+
+jobs:
+  tag-latest:
+    name: Point latest at the published release
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Log in to the container registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+
+      - name: Tag the release image as latest
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx imagetools create --tag "${image}:latest" "${image}:${RELEASE_TAG}"
+          docker buildx imagetools inspect "${image}:latest"
