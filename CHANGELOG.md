@@ -8,7 +8,7 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-01
+## [0.2.0] - 2026-12-02
 
 ### Upgrade notes
 
