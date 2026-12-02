@@ -140,18 +140,18 @@ func (s *Server) runPlaygroundChat(parent context.Context, route store.RoutedMod
 			withSystem = append([]map[string]any{{"role": "system", "content": system}}, messages...)
 		}
 		payload = map[string]any{
-			"model":      route.Model.ModelID,
+			"model":      openAIUpstreamModel(route.Provider, route.Model.ModelID),
 			"messages":   withSystem,
 			"max_tokens": maxTokens,
 			"stream":     false,
 		}
 	case "anthropic":
-		endpoint = anthropicMessagesEndpoint(route.Provider)
+		endpoint = anthropicMessagesEndpoint(route, false)
 		payload = map[string]any{
-			"model":      route.Model.ModelID,
 			"max_tokens": maxTokens,
 			"messages":   messages,
 		}
+		setAnthropicUpstreamModel(route.Provider, payload, route.Model.ModelID)
 		if system != "" {
 			payload["system"] = system
 		}
@@ -175,14 +175,11 @@ func (s *Server) runPlaygroundChat(parent context.Context, route store.RoutedMod
 		req.Header.Set("Content-Type", "application/json")
 		if protocol == "anthropic" {
 			req.Header.Set("anthropic-version", "2023-06-01")
-			setAnthropicAuthHeader(req, route.Provider)
-		} else {
-			setOpenAIAuthHeader(req, route.Provider)
 		}
 		req.Header.Set("User-Agent", "Phlox-GW/0.1")
 
 		start := time.Now()
-		resp, err := s.httpClient.Do(req)
+		resp, err := s.sendUpstream(req, route.Provider)
 		result.LatencyMS = time.Since(start).Milliseconds()
 		if err != nil {
 			result.Error = err.Error()

@@ -45,11 +45,31 @@ var azureAnthropicBetaPrefixes = []string{
 	"extended-cache-ttl-",
 }
 
+// vertexAnthropicBetaPrefixes lists the beta families passed to Claude on
+// Vertex AI. Vertex AI does not offer the Files API, server-side tools,
+// skills, or the MCP connector, so their betas are dropped along with the
+// ones that exist only on the first-party API.
+var vertexAnthropicBetaPrefixes = []string{
+	"interleaved-thinking-",
+	"fine-grained-tool-streaming-",
+	"computer-use-",
+	"context-management-",
+	"compact-",
+	"context-1m-",
+	"token-efficient-tools-",
+	"token-counting-",
+	"output-128k-",
+	"pdfs-",
+	"prompt-caching-",
+	"extended-cache-ttl-",
+}
+
 // defaultBetaPrefixAllowlists maps provider types to their built-in beta
 // header allowlist. A missing entry (e.g. type "anthropic") means the header
 // passes through unfiltered unless the provider sets its own prefix list.
 var defaultBetaPrefixAllowlists = map[string][]string{
-	"azure-anthropic": azureAnthropicBetaPrefixes,
+	"azure-anthropic":  azureAnthropicBetaPrefixes,
+	"vertex-anthropic": vertexAnthropicBetaPrefixes,
 }
 
 // betaPrefixesFor resolves the effective allowlist for a provider: the

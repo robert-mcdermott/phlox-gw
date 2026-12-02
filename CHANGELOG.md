@@ -10,6 +10,14 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ### Added
 
+- Google Vertex AI providers. The `vertex` type serves Gemini and other publisher models
+  through Vertex AI's OpenAI-compatible endpoint, and `vertex-anthropic` serves Claude.
+  Both authenticate with a service-account key stored encrypted on the provider, or with
+  Application Default Credentials from the gateway's environment, including an attached
+  service account on Compute Engine, Cloud Run, or GKE. See the
+  [Provider Setup Guide](docs/PROVIDERS.md#google-vertex-ai). In cluster mode, upgrade
+  every node before adding a Vertex AI provider.
+
 - An official container image, `ghcr.io/robert-mcdermott/phlox-gw`, for `linux/amd64` and
   `linux/arm64`. It is built on a distroless base, runs as a non-root user, and works with
   a read-only root filesystem.

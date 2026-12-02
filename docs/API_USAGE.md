@@ -293,6 +293,7 @@ the prompt is sent to the provider.
 
 `POST /v1/embeddings` accepts the OpenAI embeddings request shape and routes it to a model
 on an OpenAI-compatible provider, including Azure OpenAI deployments and Google Gemini.
+Models on Vertex AI and Bedrock providers are not yet supported here.
 
 ```bash
 curl -sS http://127.0.0.1:8080/v1/embeddings \

@@ -14,7 +14,7 @@ For operating the gateway, see [OPERATIONS.md](OPERATIONS.md).
 Phlox-GW is a single Go binary: an LLM gateway that exposes OpenAI-compatible
 and Anthropic-compatible endpoints in front of many upstream providers
 (OpenAI-compatible servers, Anthropic, Azure OpenAI, Azure AI Foundry, Google
-Gemini, AWS Bedrock), plus an embedded admin dashboard. Everything persists to
+Gemini, Google Vertex AI, AWS Bedrock), plus an embedded admin dashboard. Everything persists to
 a single database (SQLite by default, Postgres optional).
 
 ```text

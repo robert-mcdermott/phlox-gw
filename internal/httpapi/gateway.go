@@ -107,7 +107,7 @@ func (s *Server) openAIChatCompletions(w http.ResponseWriter, r *http.Request, u
 			statusCode, responseBody, errText = s.proxyOpenAIViaAnthropicStream(w, r, selected, raw, guardrails)
 		} else {
 			attemptRaw := cloneJSONMap(raw)
-			attemptRaw["model"] = selected.Model.ModelID
+			attemptRaw["model"] = openAIUpstreamModel(selected.Provider, selected.Model.ModelID)
 			ensureStreamUsageOption(selected.Provider, attemptRaw)
 			body, _ := json.Marshal(attemptRaw)
 			statusCode, responseBody, errText = s.proxyOpenAI(w, r, selected, body, attemptRaw, guardrails)
@@ -180,7 +180,7 @@ func (s *Server) anthropicMessages(w http.ResponseWriter, r *http.Request, user 
 		var errText string
 		if providerProtocol(selected.Provider) == "anthropic" {
 			attemptRaw := cloneJSONMap(raw)
-			attemptRaw["model"] = selected.Model.ModelID
+			setAnthropicUpstreamModel(selected.Provider, attemptRaw, selected.Model.ModelID)
 			body, err := json.Marshal(attemptRaw)
 			if err != nil {
 				anthropicError(w, http.StatusInternalServerError, err.Error())

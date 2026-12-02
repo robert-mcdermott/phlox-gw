@@ -22,6 +22,7 @@ func (s *Server) providers(w http.ResponseWriter, r *http.Request, _ store.User)
 		}
 		providers[i].HasAWSSecret = providers[i].AWSSecretAccessKey != ""
 		providers[i].HasBedrockAPIKey = providers[i].BedrockAPIKey != ""
+		providers[i].HasGCPCredentials = providers[i].GCPCredentialsJSON != ""
 	}
 	respondJSON(w, http.StatusOK, providers)
 }
@@ -30,9 +31,6 @@ func (s *Server) createProvider(w http.ResponseWriter, r *http.Request, admin st
 	p, secrets, ok := s.providerFromRequest(w, r, "")
 	if !ok {
 		return
-	}
-	if !secrets.APIKey {
-		p.APIKey = ""
 	}
 	if err := s.store.CreateProvider(r.Context(), p); err != nil {
 		if errors.Is(err, store.ErrConflict) {
@@ -77,50 +75,69 @@ func (s *Server) deleteProvider(w http.ResponseWriter, r *http.Request, admin st
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// providerInput is a provider as an administrator submits it, from the
+// dashboard or a configuration import.
+type providerInput struct {
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	Type               string `json:"type"`
+	BaseURL            string `json:"base_url"`
+	APIKey             string `json:"api_key"`
+	APIKeyEnv          string `json:"api_key_env"`
+	AzureAPIVersion    string `json:"azure_api_version"`
+	BetaHeaderPrefixes string `json:"beta_header_prefixes"`
+	AWSRegion          string `json:"aws_region"`
+	AWSAuthMethod      string `json:"aws_auth_method"`
+	AWSAccessKeyID     string `json:"aws_access_key_id"`
+	AWSSecretAccessKey string `json:"aws_secret_access_key"`
+	AWSSessionToken    string `json:"aws_session_token"`
+	BedrockAPIKey      string `json:"bedrock_api_key"`
+	GCPProject         string `json:"gcp_project"`
+	GCPLocation        string `json:"gcp_location"`
+	GCPAuthMethod      string `json:"gcp_auth_method"`
+	GCPCredentialsJSON string `json:"gcp_credentials_json"`
+	Enabled            bool   `json:"enabled"`
+}
+
 func (s *Server) providerFromRequest(w http.ResponseWriter, r *http.Request, pathID string) (store.Provider, store.ProviderSecretUpdate, bool) {
-	var req struct {
-		ID                 string `json:"id"`
-		Name               string `json:"name"`
-		Type               string `json:"type"`
-		BaseURL            string `json:"base_url"`
-		APIKey             string `json:"api_key"`
-		APIKeyEnv          string `json:"api_key_env"`
-		AzureAPIVersion    string `json:"azure_api_version"`
-		BetaHeaderPrefixes string `json:"beta_header_prefixes"`
-		AWSRegion          string `json:"aws_region"`
-		AWSAuthMethod      string `json:"aws_auth_method"`
-		AWSAccessKeyID     string `json:"aws_access_key_id"`
-		AWSSecretAccessKey string `json:"aws_secret_access_key"`
-		AWSSessionToken    string `json:"aws_session_token"`
-		BedrockAPIKey      string `json:"bedrock_api_key"`
-		Enabled            bool   `json:"enabled"`
-	}
+	var req providerInput
 	if !decodeJSON(w, r, &req) {
 		return store.Provider{}, store.ProviderSecretUpdate{}, false
 	}
 	isCreate := pathID == ""
-	id := strings.TrimSpace(req.ID)
 	if pathID != "" {
-		id = pathID
+		req.ID = pathID
 	}
-	if id == "" || strings.TrimSpace(req.Name) == "" {
-		respondError(w, http.StatusBadRequest, "provider id and name are required")
+	p, secrets, err := normalizeProviderInput(req, isCreate)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, err.Error())
 		return store.Provider{}, store.ProviderSecretUpdate{}, false
+	}
+	return p, secrets, true
+}
+
+// normalizeProviderInput validates a submitted provider and returns the
+// record to store, along with which stored credentials the write replaces.
+// Settings that do not apply to the provider's type are cleared, so stale
+// credentials do not linger after a provider changes type. On an update, a
+// credential left blank keeps its stored value.
+func normalizeProviderInput(req providerInput, isCreate bool) (store.Provider, store.ProviderSecretUpdate, error) {
+	fail := func(message string) (store.Provider, store.ProviderSecretUpdate, error) {
+		return store.Provider{}, store.ProviderSecretUpdate{}, errors.New(message)
+	}
+	id := strings.TrimSpace(req.ID)
+	if id == "" || strings.TrimSpace(req.Name) == "" {
+		return fail("provider id and name are required")
 	}
 	switch req.Type {
-	case "openai", "anthropic", "azure-openai", "azure-anthropic", "google", "bedrock":
+	case "openai", "anthropic", "azure-openai", "azure-anthropic", "google", "bedrock", "vertex", "vertex-anthropic":
 	default:
-		respondError(w, http.StatusBadRequest, "provider type must be openai, anthropic, azure-openai, azure-anthropic, google, or bedrock")
-		return store.Provider{}, store.ProviderSecretUpdate{}, false
+		return fail("provider type must be openai, anthropic, azure-openai, azure-anthropic, google, bedrock, vertex, or vertex-anthropic")
 	}
 	if req.Type == "google" && strings.TrimSpace(req.BaseURL) == "" {
 		// The Gemini API has a fixed public endpoint; a blank base URL means
 		// the standard OpenAI-compatible surface.
 		req.BaseURL = defaultGoogleBaseURL
-	}
-	if req.Type != "bedrock" && strings.TrimSpace(req.BaseURL) == "" {
-		respondError(w, http.StatusBadRequest, "base_url is required for non-Bedrock providers")
-		return store.Provider{}, store.ProviderSecretUpdate{}, false
 	}
 	p := store.Provider{
 		ID:                 id,
@@ -137,7 +154,14 @@ func (s *Server) providerFromRequest(w http.ResponseWriter, r *http.Request, pat
 		AWSSecretAccessKey: strings.TrimSpace(req.AWSSecretAccessKey),
 		AWSSessionToken:    strings.TrimSpace(req.AWSSessionToken),
 		BedrockAPIKey:      strings.TrimSpace(req.BedrockAPIKey),
+		GCPProject:         strings.TrimSpace(req.GCPProject),
+		GCPLocation:        strings.ToLower(strings.TrimSpace(req.GCPLocation)),
+		GCPAuthMethod:      strings.TrimSpace(req.GCPAuthMethod),
+		GCPCredentialsJSON: strings.TrimSpace(req.GCPCredentialsJSON),
 		Enabled:            req.Enabled,
+	}
+	if p.Type != "bedrock" && !isVertexProvider(p) && p.BaseURL == "" {
+		return fail("base_url is required for this provider type")
 	}
 	if p.Type != "azure-openai" {
 		// api-version only applies to Azure OpenAI deployment endpoints.
@@ -148,9 +172,10 @@ func (s *Server) providerFromRequest(w http.ResponseWriter, r *http.Request, pat
 		p.BetaHeaderPrefixes = ""
 	}
 	secrets := store.ProviderSecretUpdate{APIKey: strings.TrimSpace(req.APIKey) != ""}
+	if isCreate && !secrets.APIKey {
+		p.APIKey = ""
+	}
 	if p.Type != "bedrock" {
-		// Wipe Bedrock-only settings so stale credentials do not linger
-		// after a provider changes type.
 		p.AWSRegion = ""
 		p.AWSAuthMethod = ""
 		p.AWSAccessKeyID = ""
@@ -159,8 +184,30 @@ func (s *Server) providerFromRequest(w http.ResponseWriter, r *http.Request, pat
 		p.BedrockAPIKey = ""
 		secrets.AWSCredentials = true
 		secrets.BedrockAPIKey = true
-		return p, secrets, true
 	}
+	if !isVertexProvider(p) {
+		p.GCPProject = ""
+		p.GCPLocation = ""
+		p.GCPAuthMethod = ""
+		p.GCPCredentialsJSON = ""
+		secrets.GCPCredentials = true
+	}
+	var problem string
+	switch {
+	case p.Type == "bedrock":
+		problem = normalizeBedrockProvider(&p, &secrets, isCreate)
+	case isVertexProvider(p):
+		problem = normalizeVertexProvider(&p, &secrets, isCreate)
+	}
+	if problem != "" {
+		return fail(problem)
+	}
+	return p, secrets, nil
+}
+
+// normalizeBedrockProvider validates and fills in the AWS settings of a
+// Bedrock provider. It returns a message describing the first problem, or "".
+func normalizeBedrockProvider(p *store.Provider, secrets *store.ProviderSecretUpdate, isCreate bool) string {
 	// Bedrock providers authenticate via AWS, not a base URL or bearer env var.
 	p.BaseURL = ""
 	p.APIKey = ""
@@ -179,20 +226,17 @@ func (s *Server) providerFromRequest(w http.ResponseWriter, r *http.Request, pat
 		secrets.BedrockAPIKey = true
 	case "keys":
 		if p.AWSAccessKeyID == "" {
-			respondError(w, http.StatusBadRequest, "aws_access_key_id is required for access-key auth")
-			return store.Provider{}, store.ProviderSecretUpdate{}, false
+			return "aws_access_key_id is required for access-key auth"
 		}
 		if isCreate && p.AWSSecretAccessKey == "" {
-			respondError(w, http.StatusBadRequest, "aws_secret_access_key is required for access-key auth")
-			return store.Provider{}, store.ProviderSecretUpdate{}, false
+			return "aws_secret_access_key is required for access-key auth"
 		}
 		secrets.AWSCredentials = p.AWSSecretAccessKey != ""
 		p.BedrockAPIKey = ""
 		secrets.BedrockAPIKey = true
 	case "api_key":
 		if isCreate && p.BedrockAPIKey == "" {
-			respondError(w, http.StatusBadRequest, "bedrock_api_key is required for API-key auth")
-			return store.Provider{}, store.ProviderSecretUpdate{}, false
+			return "bedrock_api_key is required for API-key auth"
 		}
 		secrets.BedrockAPIKey = p.BedrockAPIKey != ""
 		p.AWSAccessKeyID = ""
@@ -200,10 +244,9 @@ func (s *Server) providerFromRequest(w http.ResponseWriter, r *http.Request, pat
 		p.AWSSessionToken = ""
 		secrets.AWSCredentials = true
 	default:
-		respondError(w, http.StatusBadRequest, "aws_auth_method must be chain, keys, or api_key")
-		return store.Provider{}, store.ProviderSecretUpdate{}, false
+		return "aws_auth_method must be chain, keys, or api_key"
 	}
-	return p, secrets, true
+	return ""
 }
 
 func providerAuditDetails(p store.Provider, secrets store.ProviderSecretUpdate) map[string]any {
@@ -220,6 +263,10 @@ func providerAuditDetails(p store.Provider, secrets store.ProviderSecretUpdate) 
 		"aws_auth_method":         p.AWSAuthMethod,
 		"aws_credentials_updated": secrets.AWSCredentials,
 		"bedrock_api_key_updated": secrets.BedrockAPIKey,
+		"gcp_project":             p.GCPProject,
+		"gcp_location":            p.GCPLocation,
+		"gcp_auth_method":         p.GCPAuthMethod,
+		"gcp_credentials_updated": secrets.GCPCredentials,
 		"enabled":                 p.Enabled,
 	}
 }
@@ -238,12 +285,14 @@ const defaultGoogleBaseURL = "https://generativelanguage.googleapis.com/v1beta/o
 // Azure OpenAI deployments and the Gemini API's OpenAI-compatible surface
 // speak the OpenAI chat-completions protocol; Claude deployments in Azure AI
 // Foundry speak the Anthropic Messages protocol. These types differ only in
-// endpoint shape and auth headers.
+// endpoint shape and auth headers. Vertex AI likewise serves both protocols:
+// publisher models through an OpenAI-compatible endpoint and Claude through
+// the Anthropic Messages protocol.
 func providerProtocol(p store.Provider) string {
 	switch p.Type {
-	case "azure-openai", "google":
+	case "azure-openai", "google", "vertex":
 		return "openai"
-	case "azure-anthropic":
+	case "azure-anthropic", "vertex-anthropic":
 		return "anthropic"
 	default:
 		return p.Type
@@ -254,7 +303,7 @@ func providerProtocol(p store.Provider) string {
 // stream chunk on providers that support but do not default to it, so
 // streamed requests are billed from real token counts instead of estimates.
 func ensureStreamUsageOption(p store.Provider, raw map[string]any) {
-	if p.Type != "google" {
+	if p.Type != "google" && p.Type != "vertex" {
 		return
 	}
 	if stream, _ := raw["stream"].(bool); !stream {
@@ -282,6 +331,9 @@ func openAIChatEndpoint(p store.Provider, upstreamModel string) string {
 	if p.Type == "azure-openai" {
 		return base + "/openai/deployments/" + urlpkg.PathEscape(upstreamModel) + "/chat/completions?api-version=" + urlpkg.QueryEscape(azureAPIVersion(p))
 	}
+	if p.Type == "vertex" {
+		return vertexOpenAIEndpoint(p, "chat/completions")
+	}
 	return base + "/chat/completions"
 }
 
@@ -293,8 +345,21 @@ func openAIEmbeddingsEndpoint(p store.Provider, upstreamModel string) string {
 	return base + "/embeddings"
 }
 
-func anthropicMessagesEndpoint(p store.Provider) string {
-	return strings.TrimRight(p.BaseURL, "/") + "/v1/messages"
+// anthropicMessagesEndpoint returns the upstream Messages URL for a route on
+// an Anthropic-protocol provider. Vertex AI names the model in the URL and
+// uses a separate method for streaming.
+func anthropicMessagesEndpoint(route store.RoutedModel, stream bool) string {
+	if route.Provider.Type == "vertex-anthropic" {
+		return vertexAnthropicEndpoint(route.Provider, route.Model.ModelID, stream)
+	}
+	return strings.TrimRight(route.Provider.BaseURL, "/") + "/v1/messages"
+}
+
+func anthropicCountTokensEndpoint(p store.Provider) string {
+	if p.Type == "vertex-anthropic" {
+		return vertexAnthropicCountTokensEndpoint(p)
+	}
+	return strings.TrimRight(p.BaseURL, "/") + "/v1/messages/count_tokens"
 }
 
 func setOpenAIAuthHeader(req *http.Request, p store.Provider) {

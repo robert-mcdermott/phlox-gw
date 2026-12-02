@@ -74,7 +74,7 @@ func (s *Server) callOpenAINonStreaming(parent context.Context, route store.Rout
 // ID, and returns the provider's answer. operation names the call in traces.
 func (s *Server) postOpenAIJSON(parent context.Context, route store.RoutedModel, endpoint, operation string, raw map[string]any, timeout time.Duration) upstreamResult {
 	attemptRaw := cloneJSONMap(raw)
-	attemptRaw["model"] = route.Model.ModelID
+	attemptRaw["model"] = openAIUpstreamModel(route.Provider, route.Model.ModelID)
 	body, err := json.Marshal(attemptRaw)
 	if err != nil {
 		return upstreamResult{Route: route, Protocol: "openai", Status: http.StatusInternalServerError, ErrorText: err.Error()}
@@ -88,10 +88,9 @@ func (s *Server) postOpenAIJSON(parent context.Context, route store.RoutedModel,
 		return upstreamResult{Route: route, Protocol: "openai", Status: http.StatusInternalServerError, ErrorText: err.Error()}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	setOpenAIAuthHeader(req, route.Provider)
 	req.Header.Set("User-Agent", "Phlox-GW/0.1")
 	start := time.Now()
-	resp, err := s.httpClient.Do(req)
+	resp, err := s.sendUpstream(req, route.Provider)
 	latencyDuration := time.Since(start)
 	latency := latencyDuration.Milliseconds()
 	if err != nil {
@@ -187,9 +186,8 @@ func (s *Server) proxyOpenAI(w http.ResponseWriter, r *http.Request, route store
 			return http.StatusInternalServerError, nil, err.Error()
 		}
 		req.Header.Set("Content-Type", "application/json")
-		setOpenAIAuthHeader(req, route.Provider)
 		req.Header.Set("User-Agent", "Phlox-GW/0.1")
-		resp, err = s.httpClient.Do(req)
+		resp, err = s.sendUpstream(req, route.Provider)
 		if err != nil {
 			finishTrace(http.StatusBadGateway, err.Error(), time.Since(start))
 			openAIError(w, http.StatusBadGateway, err.Error(), "provider_error")

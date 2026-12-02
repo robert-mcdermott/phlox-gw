@@ -49,6 +49,8 @@ type Server struct {
 	// rateWindow holds in-memory rate-limit counters. It is nil in cluster
 	// mode, where limits are computed from the shared usage ledger.
 	rateWindow *rateWindow
+	// vertexTokens caches Google Cloud access tokens for Vertex AI providers.
+	vertexTokens vertexTokenCache
 }
 
 const providerFailureThreshold = 3

@@ -16,7 +16,7 @@ import (
 
 func (s *Server) callAnthropicNonStreaming(parent context.Context, route store.RoutedModel, raw map[string]any, inbound http.Header, timeout time.Duration) upstreamResult {
 	attemptRaw := cloneJSONMap(raw)
-	attemptRaw["model"] = route.Model.ModelID
+	setAnthropicUpstreamModel(route.Provider, attemptRaw, route.Model.ModelID)
 	body, err := json.Marshal(attemptRaw)
 	if err != nil {
 		return upstreamResult{Route: route, Protocol: "anthropic", Status: http.StatusInternalServerError, ErrorText: err.Error()}
@@ -24,7 +24,7 @@ func (s *Server) callAnthropicNonStreaming(parent context.Context, route store.R
 	ctx, cancel := contextWithOptionalTimeout(parent, timeout)
 	defer cancel()
 	ctx, finishTrace := s.upstreamTrace(ctx, route, "anthropic", "messages")
-	endpoint := anthropicMessagesEndpoint(route.Provider)
+	endpoint := anthropicMessagesEndpoint(route, false)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		finishTrace(http.StatusInternalServerError, err.Error(), 0)
@@ -38,9 +38,8 @@ func (s *Server) callAnthropicNonStreaming(parent context.Context, route store.R
 	}
 	req.Header.Set("anthropic-version", version)
 	s.setUpstreamAnthropicBetaHeader(req, route.Provider, inbound)
-	setAnthropicAuthHeader(req, route.Provider)
 	start := time.Now()
-	resp, err := s.httpClient.Do(req)
+	resp, err := s.sendUpstream(req, route.Provider)
 	latencyDuration := time.Since(start)
 	latency := latencyDuration.Milliseconds()
 	if err != nil {
@@ -220,7 +219,7 @@ func anthropicUsageBody(usage tokenUsage, streamedBytes int64) []byte {
 }
 
 func (s *Server) proxyAnthropic(w http.ResponseWriter, r *http.Request, route store.RoutedModel, body []byte) (int, []byte, string) {
-	endpoint := anthropicMessagesEndpoint(route.Provider)
+	endpoint := anthropicMessagesEndpoint(route, false)
 	ctx, finishTrace := s.upstreamTrace(r.Context(), route, "anthropic", "messages")
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -236,10 +235,9 @@ func (s *Server) proxyAnthropic(w http.ResponseWriter, r *http.Request, route st
 	}
 	req.Header.Set("anthropic-version", version)
 	s.setUpstreamAnthropicBetaHeader(req, route.Provider, r.Header)
-	setAnthropicAuthHeader(req, route.Provider)
 
 	start := time.Now()
-	resp, err := s.httpClient.Do(req)
+	resp, err := s.sendUpstream(req, route.Provider)
 	if err != nil {
 		finishTrace(http.StatusBadGateway, err.Error(), time.Since(start))
 		anthropicError(w, http.StatusBadGateway, err.Error())
@@ -269,7 +267,7 @@ func (s *Server) proxyAnthropic(w http.ResponseWriter, r *http.Request, route st
 }
 
 func (s *Server) proxyAnthropicStream(w http.ResponseWriter, r *http.Request, route store.RoutedModel, body []byte, guardrails store.GuardrailPolicy) (int, []byte, string) {
-	endpoint := anthropicMessagesEndpoint(route.Provider)
+	endpoint := anthropicMessagesEndpoint(route, true)
 	ctx, finishTrace := s.upstreamTrace(r.Context(), route, "anthropic", "messages.stream")
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -285,10 +283,9 @@ func (s *Server) proxyAnthropicStream(w http.ResponseWriter, r *http.Request, ro
 	}
 	req.Header.Set("anthropic-version", version)
 	s.setUpstreamAnthropicBetaHeader(req, route.Provider, r.Header)
-	setAnthropicAuthHeader(req, route.Provider)
 
 	start := time.Now()
-	resp, err := s.httpClient.Do(req)
+	resp, err := s.sendUpstream(req, route.Provider)
 	if err != nil {
 		finishTrace(http.StatusBadGateway, err.Error(), time.Since(start))
 		anthropicError(w, http.StatusBadGateway, err.Error())

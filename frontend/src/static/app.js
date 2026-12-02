@@ -553,7 +553,7 @@ function adminContentView(usage) {
           <div class="form-grid">
             <label class="form-field"><span>Provider id</span><input id="provider-id" placeholder="e.g. local-vllm" /></label>
             <label class="form-field"><span>Display name</span><input id="provider-name" placeholder="e.g. Local vLLM" /></label>
-            <label class="form-field"><span>Type</span><select id="provider-type"><option value="openai">OpenAI-compatible</option><option value="anthropic">Anthropic-compatible</option><option value="azure-openai">Azure OpenAI</option><option value="azure-anthropic">Azure Anthropic (Foundry)</option><option value="google">Google Gemini</option><option value="bedrock">AWS Bedrock</option></select></label>
+            <label class="form-field"><span>Type</span><select id="provider-type"><option value="openai">OpenAI-compatible</option><option value="anthropic">Anthropic-compatible</option><option value="azure-openai">Azure OpenAI</option><option value="azure-anthropic">Azure Anthropic (Foundry)</option><option value="google">Google Gemini</option><option value="vertex">Google Vertex AI</option><option value="vertex-anthropic">Vertex AI Anthropic (Claude)</option><option value="bedrock">AWS Bedrock</option></select></label>
             <label class="form-field"><span>Status</span><label class="check"><input id="provider-enabled" type="checkbox" checked /> Enabled</label></label>
           </div>
           <div class="form-grid" data-provider-group="api">
@@ -570,6 +570,21 @@ function adminContentView(usage) {
             <label class="form-field"><span>Beta header allowlist (optional)</span><textarea id="provider-beta-prefixes" placeholder="e.g.&#10;interleaved-thinking-&#10;fine-grained-tool-streaming-"></textarea><small class="field-help">One anthropic-beta prefix per line; overrides the built-in defaults for this provider. Use * to pass every value through unfiltered. Blank keeps the defaults.</small></label>
           </div>
           <p class="field-help" data-provider-group="google-help">Uses the Gemini API with an API key from Google AI Studio. Leave the base URL blank to use the standard endpoint (https://generativelanguage.googleapis.com/v1beta/openai). Model upstream ids are Gemini model names, e.g. gemini-3.5-flash.</p>
+          <p class="field-help" data-provider-group="vertex-help">Calls Vertex AI's OpenAI-compatible endpoint. Model upstream ids are publisher/model names, e.g. google/gemini-3.5-flash; a name without a publisher is sent as google/{name}.</p>
+          <p class="field-help" data-provider-group="vertex-anthropic-help">Calls Claude models on Vertex AI. Model upstream ids are the Vertex AI model ids, e.g. claude-sonnet-5-5. Newer Claude models are served only from the global, us, and eu locations. Client anthropic-beta header values are filtered to a built-in allowlist of features Vertex AI supports.</p>
+          <div class="form-grid" data-provider-group="vertex">
+            <label class="form-field"><span>Authentication</span><select id="provider-gcp-auth">
+              <option value="adc">Application Default Credentials</option>
+              <option value="service_account">Service-account key</option>
+            </select></label>
+            <label class="form-field"><span>Google Cloud project</span><input id="provider-gcp-project" placeholder="e.g. my-project (blank uses the key's project)" /></label>
+            <label class="form-field"><span>Location</span><input id="provider-gcp-location" placeholder="blank uses global; or us, eu, us-east5" /></label>
+            <label class="form-field"><span>Endpoint override (optional)</span><input id="provider-vertex-base-url" placeholder="blank uses the public Vertex AI endpoint" /></label>
+          </div>
+          <p class="field-help" data-provider-group="vertex-adc">Uses the gateway's own Google Cloud identity: the key file named by GOOGLE_APPLICATION_CREDENTIALS, gcloud application-default credentials, or the service account attached to the VM, Cloud Run service, or GKE workload.</p>
+          <div class="form-grid" data-provider-group="vertex-service-account">
+            <label class="form-field"><span>Service-account key (JSON)</span><textarea id="provider-gcp-credentials" placeholder="paste the whole key file; it is encrypted before it is stored"></textarea></label>
+          </div>
           <div class="form-grid" data-provider-group="bedrock">
             <label class="form-field"><span>Authentication</span><select id="provider-aws-auth">
               <option value="chain">AWS credential chain (env / IAM role)</option>
@@ -1023,14 +1038,16 @@ function providerRows() {
 
 function providerRow(p) {
   const auth = p.aws_auth_method || 'chain';
+  const gcpAuth = p.gcp_auth_method || 'adc';
+  const vertex = isVertexType(p.type);
   return `
     <tr data-provider-row="${esc(p.id)}">
       <td class="mono">${esc(p.id)}</td>
       <td><input data-provider-field="name" value="${attr(p.name)}" /></td>
-      <td><select data-provider-field="type">${option('openai', 'OpenAI-compatible', p.type)}${option('anthropic', 'Anthropic-compatible', p.type)}${option('azure-openai', 'Azure OpenAI', p.type)}${option('azure-anthropic', 'Azure Anthropic (Foundry)', p.type)}${option('google', 'Google Gemini', p.type)}${option('bedrock', 'AWS Bedrock', p.type)}</select></td>
+      <td><select data-provider-field="type">${option('openai', 'OpenAI-compatible', p.type)}${option('anthropic', 'Anthropic-compatible', p.type)}${option('azure-openai', 'Azure OpenAI', p.type)}${option('azure-anthropic', 'Azure Anthropic (Foundry)', p.type)}${option('google', 'Google Gemini', p.type)}${option('vertex', 'Google Vertex AI', p.type)}${option('vertex-anthropic', 'Vertex AI Anthropic (Claude)', p.type)}${option('bedrock', 'AWS Bedrock', p.type)}</select></td>
       <td class="connection-cell">
         <div class="cell-stack" data-provider-group="api">
-          <label class="mini-field"><span>Base URL</span><input data-provider-field="base_url" value="${attr(p.base_url)}" /></label>
+          <label class="mini-field"><span>Base URL</span><input data-provider-field="base_url" value="${attr(vertex ? '' : p.base_url)}" /></label>
           <label class="mini-field"><span>Key env var</span><input data-provider-field="api_key_env" value="${attr((p.api_key_env || '').replace(' (secret set)', ''))}" /></label>
           <label class="mini-field"><span>Direct key</span><input data-provider-field="api_key" type="password" placeholder="leave blank to keep" /></label>
         </div>
@@ -1039,6 +1056,15 @@ function providerRow(p) {
         </div>
         <div class="cell-stack" data-provider-group="anthropic-beta">
           <label class="mini-field"><span>Beta allowlist</span><textarea data-provider-field="beta_header_prefixes" placeholder="blank uses built-in defaults">${esc(p.beta_header_prefixes || '')}</textarea></label>
+        </div>
+        <div class="cell-stack" data-provider-group="vertex">
+          <label class="mini-field"><span>Auth</span><select data-provider-field="gcp_auth_method">${option('adc', 'Application Default Credentials', gcpAuth)}${option('service_account', 'Service-account key', gcpAuth)}</select></label>
+          <label class="mini-field"><span>Project</span><input data-provider-field="gcp_project" value="${attr(p.gcp_project)}" /></label>
+          <label class="mini-field"><span>Location</span><input data-provider-field="gcp_location" value="${attr(p.gcp_location)}" placeholder="blank uses global" /></label>
+          <label class="mini-field"><span>Endpoint override</span><input data-vertex-base-url value="${attr(vertex ? p.base_url : '')}" placeholder="blank uses the public endpoint" /></label>
+        </div>
+        <div class="cell-stack" data-provider-group="vertex-service-account">
+          <label class="mini-field"><span>Service-account key</span><textarea data-provider-field="gcp_credentials_json" placeholder="${p.has_gcp_credentials ? 'leave blank to keep' : 'paste the key file JSON'}"></textarea></label>
         </div>
         <div class="cell-stack" data-provider-group="bedrock">
           <label class="mini-field"><span>Auth</span><select data-provider-field="aws_auth_method">${option('chain', 'AWS credential chain', auth)}${option('keys', 'Access key & secret', auth)}${option('api_key', 'Bedrock API key', auth)}</select></label>
@@ -1696,20 +1722,23 @@ function afterRender() {
   const addProviderForm = document.getElementById('add-provider-form');
   if (addProviderForm) {
     const syncAddProviderForm = () => {
-      syncProviderGroups(addProviderForm, val('provider-type'), val('provider-aws-auth') || 'chain');
+      syncProviderGroups(addProviderForm, val('provider-type'), val('provider-aws-auth') || 'chain', val('provider-gcp-auth') || 'adc');
     };
     document.getElementById('provider-type').onchange = syncAddProviderForm;
     document.getElementById('provider-aws-auth').onchange = syncAddProviderForm;
+    document.getElementById('provider-gcp-auth').onchange = syncAddProviderForm;
     syncAddProviderForm();
   }
   document.querySelectorAll('[data-provider-row]').forEach((row) => {
     const typeSelect = row.querySelector('[data-provider-field="type"]');
     const authSelect = row.querySelector('[data-provider-field="aws_auth_method"]');
+    const gcpAuthSelect = row.querySelector('[data-provider-field="gcp_auth_method"]');
     const syncRow = () => {
-      syncProviderGroups(row, typeSelect?.value, authSelect?.value || 'chain');
+      syncProviderGroups(row, typeSelect?.value, authSelect?.value || 'chain', gcpAuthSelect?.value || 'adc');
     };
     if (typeSelect) typeSelect.onchange = syncRow;
     if (authSelect) authSelect.onchange = syncRow;
+    if (gcpAuthSelect) gcpAuthSelect.onchange = syncRow;
     syncRow();
   });
   const createProvider = document.getElementById('create-provider');
@@ -1719,7 +1748,7 @@ function afterRender() {
         id: val('provider-id'),
         name: val('provider-name'),
         type: val('provider-type'),
-        base_url: val('provider-base-url'),
+        base_url: isVertexType(val('provider-type')) ? val('provider-vertex-base-url') : val('provider-base-url'),
         api_key_env: val('provider-api-key-env'),
         api_key: val('provider-api-key'),
         azure_api_version: val('provider-azure-api-version'),
@@ -1730,6 +1759,10 @@ function afterRender() {
         aws_secret_access_key: val('provider-aws-secret-key'),
         aws_session_token: val('provider-aws-session-token'),
         bedrock_api_key: val('provider-bedrock-api-key'),
+        gcp_project: val('provider-gcp-project'),
+        gcp_location: val('provider-gcp-location'),
+        gcp_auth_method: val('provider-gcp-auth') || 'adc',
+        gcp_credentials_json: val('provider-gcp-credentials'),
         enabled: checked('provider-enabled')
       })});
       state.notice = 'Provider added.';
@@ -1742,6 +1775,8 @@ function afterRender() {
       const id = btn.dataset.saveProvider;
       const body = collectFields(row, 'provider');
       body.id = id;
+      // Vertex AI rows edit the optional endpoint override in their own field.
+      if (isVertexType(body.type)) body.base_url = row.querySelector('[data-vertex-base-url]').value.trim();
       await api(`/api/admin/providers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) });
       state.notice = 'Provider saved.';
       await refresh();
@@ -2293,14 +2328,24 @@ function intNum(id) {
   return Number.parseInt(val(id) || '0', 10);
 }
 
-function syncProviderGroups(scope, type, auth) {
+function isVertexType(type) {
+  return type === 'vertex' || type === 'vertex-anthropic';
+}
+
+function syncProviderGroups(scope, type, auth, gcpAuth) {
   const show = (name, on) => scope.querySelectorAll(`[data-provider-group="${name}"]`).forEach((el) => el.classList.toggle('hidden', !on));
   const bedrock = type === 'bedrock';
-  show('api', !bedrock);
+  const vertex = isVertexType(type);
+  show('api', !bedrock && !vertex);
+  show('vertex', vertex);
+  show('vertex-help', type === 'vertex');
+  show('vertex-anthropic-help', type === 'vertex-anthropic');
+  show('vertex-adc', vertex && gcpAuth !== 'service_account');
+  show('vertex-service-account', vertex && gcpAuth === 'service_account');
   show('azure-openai', type === 'azure-openai');
   show('azure-openai-help', type === 'azure-openai');
   show('azure-anthropic-help', type === 'azure-anthropic');
-  show('anthropic-beta', type === 'anthropic' || type === 'azure-anthropic');
+  show('anthropic-beta', type === 'anthropic' || type === 'azure-anthropic' || type === 'vertex-anthropic');
   show('google-help', type === 'google');
   show('bedrock', bedrock);
   show('bedrock-chain', bedrock && auth === 'chain');
