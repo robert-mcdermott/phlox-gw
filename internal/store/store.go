@@ -17,11 +17,21 @@ var ErrNotFound = errors.New("not found")
 var ErrConflict = errors.New("conflict")
 
 type Store struct {
-	db      *sql.DB
+	db *sql.DB
+	// conn is what statements run on: the database, or one transaction
+	// while inTx is applying a change that must be all-or-nothing.
+	conn    dbConn
 	dialect sqlDialect
 	// secrets encrypts provider credentials at rest. It is nil until
 	// SetSecretBox is called, in which case credentials are stored as given.
 	secrets *secrets.Box
+}
+
+// dbConn is the part of *sql.DB and *sql.Tx that statements need.
+type dbConn interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 type OpenOptions struct {
@@ -95,7 +105,7 @@ func OpenWithOptions(opts OpenOptions) (*Store, error) {
 		db.SetConnMaxLifetime(lifetime)
 	}
 
-	s := &Store{db: db, dialect: dialect}
+	s := &Store{db: db, conn: db, dialect: dialect}
 	if err := s.init(context.Background(), opts.MigrationLockTimeout); err != nil {
 		db.Close()
 		return nil, err
@@ -120,15 +130,30 @@ func normalizeDriver(driver string) string {
 }
 
 func (s *Store) exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return s.db.ExecContext(ctx, s.rebind(query), args...)
+	return s.conn.ExecContext(ctx, s.rebind(query), args...)
 }
 
 func (s *Store) query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return s.db.QueryContext(ctx, s.rebind(query), args...)
+	return s.conn.QueryContext(ctx, s.rebind(query), args...)
 }
 
 func (s *Store) queryRow(ctx context.Context, query string, args ...any) *sql.Row {
-	return s.db.QueryRowContext(ctx, s.rebind(query), args...)
+	return s.conn.QueryRowContext(ctx, s.rebind(query), args...)
+}
+
+// inTx runs fn against a view of the store whose statements all run in one
+// transaction, and commits if fn returns nil. fn must use only the store it
+// is given, and only methods that do not start a transaction of their own.
+func (s *Store) inTx(ctx context.Context, fn func(tx *Store) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(&Store{db: s.db, conn: tx, dialect: s.dialect, secrets: s.secrets}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) txExec(ctx context.Context, tx *sql.Tx, query string, args ...any) (sql.Result, error) {

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -580,15 +581,8 @@ func (s *Server) updateGuardrailPolicy(w http.ResponseWriter, r *http.Request, a
 		respondError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	if !validGuardrailAction(req.InputAction) || !validGuardrailAction(req.OutputAction) {
-		respondError(w, http.StatusBadRequest, "guardrail actions must be off, redact, or block")
-		return
-	}
-	if strings.TrimSpace(req.RedactionText) == "" {
-		req.RedactionText = "[REDACTED]"
-	}
-	req.StreamingBlockMode = "reject"
-	if err := validateGuardrailCustomPatterns(req.CustomPatterns); err != nil {
+	req, err := normalizeGuardrailPolicyInput(req)
+	if err != nil {
 		respondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -599,6 +593,22 @@ func (s *Server) updateGuardrailPolicy(w http.ResponseWriter, r *http.Request, a
 	}
 	s.audit(r, admin, "guardrail.update", "guardrail_policy", policy.ID, "default", guardrailAuditDetails(policy))
 	respondJSON(w, http.StatusOK, policy)
+}
+
+// normalizeGuardrailPolicyInput validates a submitted guardrail policy and
+// fills in its defaults.
+func normalizeGuardrailPolicyInput(p store.GuardrailPolicy) (store.GuardrailPolicy, error) {
+	if !validGuardrailAction(p.InputAction) || !validGuardrailAction(p.OutputAction) {
+		return store.GuardrailPolicy{}, errors.New("guardrail actions must be off, redact, or block")
+	}
+	if strings.TrimSpace(p.RedactionText) == "" {
+		p.RedactionText = "[REDACTED]"
+	}
+	p.StreamingBlockMode = "reject"
+	if err := validateGuardrailCustomPatterns(p.CustomPatterns); err != nil {
+		return store.GuardrailPolicy{}, err
+	}
+	return p, nil
 }
 
 type guardrailPreviewRequest struct {

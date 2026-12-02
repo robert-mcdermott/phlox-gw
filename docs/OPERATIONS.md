@@ -160,7 +160,8 @@ Phlox-GW may also create an Ed25519 signing key used for admin configuration exp
 ```
 
 Protect this file like other instance secrets. It contains the private key used to sign
-future configuration exports from the same gateway instance.
+future configuration exports from the same gateway instance, and a gateway accepts for
+import anything signed with its own key.
 
 Provider credentials stored in the database are encrypted with a key kept in a third file:
 
@@ -189,7 +190,8 @@ not been changed after download.
 The exported payload includes:
 
 - Providers, including base URLs, provider type, AWS region, Bedrock authentication
-  method, enabled state, and environment-variable secret references.
+  method and access key ID, Vertex AI project, location, and authentication method,
+  enabled state, and environment-variable secret references.
 - Models, routes, upstream model IDs, pricing, context window, fallback routes, weighted
   routes, retry settings, timeouts, streaming support, and health-routing settings.
 - Budgets and rate limits.
@@ -198,8 +200,8 @@ The exported payload includes:
 
 The export deliberately excludes:
 
-- Direct provider API key values, AWS access keys, AWS secret keys, AWS session tokens, and
-  Bedrock API keys.
+- Direct provider API key values, AWS secret keys, AWS session tokens, Bedrock API keys,
+  and Google Cloud service-account keys.
 - Users, password hashes, user-minted API keys, and API-key hashes.
 - Sessions, request metadata logs, usage ledger rows, and audit log rows.
 - Runtime provider health state.
@@ -213,9 +215,116 @@ can be re-entered when recreating the provider in another environment:
 - `aws-credential-chain`: Bedrock resolves credentials from the AWS SDK credential chain.
 - `aws-access-keys-redacted`: Bedrock access keys were stored and redacted.
 - `bedrock-api-key-redacted`: a Bedrock API key was stored and redacted.
+- `gcp-application-default`: Vertex AI uses Application Default Credentials.
+- `gcp-service-account-redacted`: a service-account key was stored and redacted.
 
 Re-enter any redacted secret manually, or move it to an environment variable, when
 recreating the provider in another environment.
+
+## Signed Configuration Import
+
+A signed export can be imported from `Admin -> Configuration`, to restore a gateway from
+one of its own exports or to promote configuration from one gateway to another, such as
+from staging to production.
+
+An import always has two steps. The preview shows exactly what would be created, updated,
+and removed, and changes nothing. Applying makes those changes in one database
+transaction: either all of them are made or none are.
+
+### Which Exports A Gateway Accepts
+
+A gateway imports an export only when it trusts the key that signed it:
+
+- Its own signing key. Exports a gateway made itself can always be restored to it.
+- Keys listed in `PHLOX_GW_CONFIG_TRUSTED_KEYS`, a comma-separated list of the public keys
+  of other gateways.
+
+To promote from gateway A to gateway B, open `Admin -> Configuration` on A, copy its
+public key from the `Signing key` panel, add it to `PHLOX_GW_CONFIG_TRUSTED_KEYS` on B, and
+restart B. The public key is not a secret.
+
+Take the public key from the gateway itself, never from an export file. An export carries
+its signer's public key only so a gateway can look the signer up; anyone can sign a file
+with a key of their own. An export from an unknown signer, or one changed after it was
+signed, is refused and nothing is imported.
+
+In cluster mode, share one signing key file between the nodes with
+`PHLOX_GW_CONFIG_SIGNING_KEY_FILE`. Otherwise each node has its own key and accepts only
+the exports it made itself.
+
+### Merge And Replace
+
+| Mode | What it does |
+| --- | --- |
+| `merge` (default) | Adds what the export has and the gateway lacks, and updates what differs. Removes nothing. |
+| `replace` | Also removes providers, models, budgets, and rate limits that the export does not contain, so the gateway matches the export. |
+
+Use `merge` to promote changes and `replace` to restore a gateway to an earlier state.
+
+Entries are matched by what identifies them to users, not by internal ID: providers by
+ID, models by route, and budgets and rate limits by scope. The guardrail policy is a
+single setting and is replaced as a whole in both modes.
+
+An import never changes users, API keys, sessions, usage history, request logs, or the
+audit log.
+
+### Credentials
+
+An export carries no stored credentials, so an import cannot set them:
+
+- A provider that already exists keeps its stored credentials.
+- A provider that reads its key from an environment variable works as soon as that
+  variable is set on the target gateway. The preview warns when it is not.
+- A new provider whose credential was stored on the source gateway is created
+  **disabled**, and the preview says so. Enter the credential in `Admin -> Providers`,
+  then enable the provider. Later imports keep it.
+
+For promotion between environments, prefer environment-variable keys, the AWS credential
+chain, and Application Default Credentials, which need nothing re-entered.
+
+### Things The Preview Warns About
+
+The preview lists settings that are imported but will have no effect until something else
+is in place:
+
+- User budgets and user rate limits. They apply to user IDs, which differ between
+  gateways. Department budgets and limits carry over.
+- Rate limits for a provider or route the gateway will not have.
+- Fallback and weighted routes that point at routes the gateway will not have.
+
+### Importing From The Command Line
+
+Both steps are available to scripts. They take the export file as the request body and
+need an admin session:
+
+```bash
+# Sign in and keep the session cookie.
+curl -sS -c cookies.txt -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"<password>"}' \
+  https://llm.example.com/api/auth/login
+
+# Preview. Nothing is changed.
+curl -sS -b cookies.txt \
+  --data-binary @phlox-gw-admin-config.json \
+  "https://llm.example.com/api/admin/config/import/preview?mode=merge"
+
+# Apply.
+curl -sS -b cookies.txt \
+  --data-binary @phlox-gw-admin-config.json \
+  "https://llm.example.com/api/admin/config/import?mode=merge"
+```
+
+The preview response includes a `plan_digest`. Pass it to the apply request as
+`&plan_digest=<value>` to have the import refused if the gateway's configuration changed
+after the preview, so that what is applied is exactly what was reviewed.
+
+A file that cannot be imported, for example because a model refers to a provider that is
+neither in the export nor on the gateway, is rejected as a whole with a list of the
+problems. Every import is written to the audit log as `config.import`.
+
+Exports made by v0.1.0 and v0.2.0 can be imported. They do not include the access key ID
+of Bedrock providers that use access keys; create such a provider in `Admin -> Providers`
+before importing, and the import then updates it.
 
 ## Demo Data Seeding
 
@@ -267,6 +376,7 @@ data.
 | `PHLOX_GW_DEPLOYMENT_MODE` | inferred | No | Deployment mode: `single-sqlite`, `single-postgres`, or `cluster-postgres`. |
 | `PHLOX_GW_INSTANCE_ID` | hostname plus process id | Cluster | Stable node identity shown in logs and Admin -> Cluster. |
 | `PHLOX_GW_CONFIG_SIGNING_KEY_FILE` | `<PHLOX_GW_DATA_DIR>/phlox-gw-signing-key.json` | Cluster recommended | Shared Ed25519 signing key file for signed config exports. Mount the same file on every node. |
+| `PHLOX_GW_CONFIG_TRUSTED_KEYS` | empty | No | Comma-separated public keys of other gateways whose signed configuration exports this gateway accepts for import. See [Signed Configuration Import](#signed-configuration-import). |
 | `PHLOX_GW_SECRETS_KEY_FILE` | `<PHLOX_GW_DATA_DIR>/phlox-gw-secrets.key` | Cluster, unless `PHLOX_GW_SECRETS_KEY` is set | File holding the key that encrypts stored provider credentials. Generated on first start in single-node modes. See [Provider Credential Encryption](#provider-credential-encryption). |
 | `PHLOX_GW_SECRETS_KEY` | empty | No | The same key supplied directly, as base64 or hex for 32 bytes. Takes precedence over the key file. |
 | `PHLOX_GW_SECRETS_KEY_PREVIOUS` | empty | During rotation | Space or comma separated older keys that can still decrypt stored credentials. |

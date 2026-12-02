@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
@@ -26,8 +27,11 @@ type Config struct {
 	// after the process is asked to stop.
 	ShutdownTimeout      time.Duration
 	ConfigSigningKeyFile string
-	OIDC                 OIDCConfig
-	Telemetry            TelemetryConfig
+	// ConfigTrustedKeys are the public keys of other gateways whose signed
+	// configuration exports this gateway accepts for import.
+	ConfigTrustedKeys []ed25519.PublicKey
+	OIDC              OIDCConfig
+	Telemetry         TelemetryConfig
 }
 
 // SecretsConfig locates the key that encrypts provider credentials stored in
@@ -127,6 +131,10 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	configTrustedKeys, err := ParseConfigTrustedKeys(listEnv("PHLOX_GW_CONFIG_TRUSTED_KEYS"))
+	if err != nil {
+		return Config{}, err
+	}
 
 	return Config{
 		Addr:                 addr,
@@ -140,6 +148,7 @@ func Load() (Config, error) {
 		Secrets:              loadSecretsConfig(dataDir),
 		ShutdownTimeout:      shutdownTimeout(),
 		ConfigSigningKeyFile: strings.TrimSpace(os.Getenv("PHLOX_GW_CONFIG_SIGNING_KEY_FILE")),
+		ConfigTrustedKeys:    configTrustedKeys,
 		OIDC:                 oidc,
 		Telemetry:            loadTelemetryConfig(),
 	}, nil
@@ -434,6 +443,20 @@ func loadSecretsConfig(dataDir string) SecretsConfig {
 		PreviousKeys:      listEnv("PHLOX_GW_SECRETS_KEY_PREVIOUS"),
 		DiscardUnreadable: boolEnv("PHLOX_GW_SECRETS_DISCARD_UNREADABLE", false),
 	}
+}
+
+// ParseConfigTrustedKeys converts PHLOX_GW_CONFIG_TRUSTED_KEYS entries, each
+// a base64 Ed25519 public key, into keys.
+func ParseConfigTrustedKeys(values []string) ([]ed25519.PublicKey, error) {
+	keys := make([]ed25519.PublicKey, 0, len(values))
+	for _, value := range values {
+		decoded, err := base64.StdEncoding.DecodeString(value)
+		if err != nil || len(decoded) != ed25519.PublicKeySize {
+			return nil, fmt.Errorf("PHLOX_GW_CONFIG_TRUSTED_KEYS entry %q is not a base64 Ed25519 public key; copy it from the Admin -> Configuration page of the gateway to trust", value)
+		}
+		keys = append(keys, ed25519.PublicKey(decoded))
+	}
+	return keys, nil
 }
 
 // ParseTrustedProxies converts PHLOX_GW_TRUSTED_PROXIES entries into network

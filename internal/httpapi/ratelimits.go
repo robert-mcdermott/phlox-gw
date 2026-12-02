@@ -93,32 +93,31 @@ func (s *Server) rateLimitFromRequest(w http.ResponseWriter, r *http.Request, pa
 	if pathID != "" {
 		id = pathID
 	}
-	scopeType := strings.TrimSpace(req.ScopeType)
-	scopeValue := strings.TrimSpace(req.ScopeValue)
-	if !validRateLimitScope(scopeType) {
-		respondError(w, http.StatusBadRequest, "scope_type must be user, department, provider, or model")
+	rl, err := normalizeRateLimit(store.RateLimit{ID: id, ScopeType: req.ScopeType, ScopeValue: req.ScopeValue, RPMLimit: req.RPMLimit, TPMLimit: req.TPMLimit, IsActive: req.IsActive})
+	if err != nil {
+		respondError(w, http.StatusBadRequest, err.Error())
 		return store.RateLimit{}, false
 	}
-	if scopeValue == "" {
-		respondError(w, http.StatusBadRequest, "scope_value is required")
-		return store.RateLimit{}, false
+	return rl, true
+}
+
+// normalizeRateLimit validates a submitted rate limit and trims its scope.
+func normalizeRateLimit(rl store.RateLimit) (store.RateLimit, error) {
+	rl.ScopeType = strings.TrimSpace(rl.ScopeType)
+	rl.ScopeValue = strings.TrimSpace(rl.ScopeValue)
+	if !validRateLimitScope(rl.ScopeType) {
+		return store.RateLimit{}, errors.New("scope_type must be user, department, provider, or model")
 	}
-	if req.RPMLimit < 0 || req.TPMLimit < 0 {
-		respondError(w, http.StatusBadRequest, "rate limits cannot be negative")
-		return store.RateLimit{}, false
+	if rl.ScopeValue == "" {
+		return store.RateLimit{}, errors.New("scope_value is required")
 	}
-	if req.RPMLimit == 0 && req.TPMLimit == 0 {
-		respondError(w, http.StatusBadRequest, "at least one rate limit must be positive")
-		return store.RateLimit{}, false
+	if rl.RPMLimit < 0 || rl.TPMLimit < 0 {
+		return store.RateLimit{}, errors.New("rate limits cannot be negative")
 	}
-	return store.RateLimit{
-		ID:         id,
-		ScopeType:  scopeType,
-		ScopeValue: scopeValue,
-		RPMLimit:   req.RPMLimit,
-		TPMLimit:   req.TPMLimit,
-		IsActive:   req.IsActive,
-	}, true
+	if rl.RPMLimit == 0 && rl.TPMLimit == 0 {
+		return store.RateLimit{}, errors.New("at least one rate limit must be positive")
+	}
+	return rl, nil
 }
 
 func validRateLimitScope(scopeType string) bool {

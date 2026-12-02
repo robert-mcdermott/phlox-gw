@@ -240,65 +240,73 @@ func (s *Server) runBedrockHealthCheck(parent context.Context, route store.Route
 	return result
 }
 
+// modelInput is a model route as an administrator submits it, from the
+// dashboard or a configuration import.
+type modelInput struct {
+	ID                   string  `json:"id"`
+	ProviderID           string  `json:"provider_id"`
+	ModelID              string  `json:"model_id"`
+	Route                string  `json:"route"`
+	DisplayName          string  `json:"display_name"`
+	InputCostPerMillion  float64 `json:"input_cost_per_million"`
+	OutputCostPerMillion float64 `json:"output_cost_per_million"`
+	// A null or absent cache price means "use the provider default".
+	CacheReadCostPerMillion  *float64 `json:"cache_read_cost_per_million"`
+	CacheWriteCostPerMillion *float64 `json:"cache_write_cost_per_million"`
+	ContextWindow            int      `json:"context_window"`
+	SupportsStreaming        bool     `json:"supports_streaming"`
+	Enabled                  bool     `json:"enabled"`
+	FallbackRoutes           string   `json:"fallback_routes"`
+	WeightedRoutes           string   `json:"weighted_routes"`
+	RetryAttempts            int      `json:"retry_attempts"`
+	RequestTimeoutMS         int      `json:"request_timeout_ms"`
+	HealthRoutingEnabled     *bool    `json:"health_routing_enabled"`
+}
+
 func (s *Server) modelFromRequest(w http.ResponseWriter, r *http.Request, pathID string) (store.Model, bool) {
-	var req struct {
-		ID                   string  `json:"id"`
-		ProviderID           string  `json:"provider_id"`
-		ModelID              string  `json:"model_id"`
-		Route                string  `json:"route"`
-		DisplayName          string  `json:"display_name"`
-		InputCostPerMillion  float64 `json:"input_cost_per_million"`
-		OutputCostPerMillion float64 `json:"output_cost_per_million"`
-		// Null or omitted cache prices use the provider default.
-		CacheReadCostPerMillion  *float64 `json:"cache_read_cost_per_million"`
-		CacheWriteCostPerMillion *float64 `json:"cache_write_cost_per_million"`
-		ContextWindow            int      `json:"context_window"`
-		SupportsStreaming        bool     `json:"supports_streaming"`
-		Enabled                  bool     `json:"enabled"`
-		FallbackRoutes           string   `json:"fallback_routes"`
-		WeightedRoutes           string   `json:"weighted_routes"`
-		RetryAttempts            int      `json:"retry_attempts"`
-		RequestTimeoutMS         int      `json:"request_timeout_ms"`
-		HealthRoutingEnabled     *bool    `json:"health_routing_enabled"`
-	}
+	var req modelInput
 	if !decodeJSON(w, r, &req) {
 		return store.Model{}, false
 	}
-	id := strings.TrimSpace(req.ID)
 	if pathID != "" {
-		id = pathID
+		req.ID = pathID
 	}
-	if id == "" {
-		var err error
-		id, err = auth.RandomID("model")
+	m, err := normalizeModelInput(req)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, err.Error())
+		return store.Model{}, false
+	}
+	if m.ID == "" {
+		m.ID, err = auth.RandomID("model")
 		if err != nil {
 			respondError(w, http.StatusInternalServerError, "could not allocate model id")
 			return store.Model{}, false
 		}
 	}
+	return m, true
+}
+
+// normalizeModelInput validates a submitted model route and fills in its
+// defaults. The ID is left blank when none was submitted.
+func normalizeModelInput(req modelInput) (store.Model, error) {
 	providerID := strings.TrimSpace(req.ProviderID)
 	modelID := strings.TrimSpace(req.ModelID)
 	if providerID == "" || modelID == "" {
-		respondError(w, http.StatusBadRequest, "provider_id and model_id are required")
-		return store.Model{}, false
+		return store.Model{}, errors.New("provider_id and model_id are required")
 	}
 	if req.InputCostPerMillion < 0 || req.OutputCostPerMillion < 0 ||
 		(req.CacheReadCostPerMillion != nil && *req.CacheReadCostPerMillion < 0) ||
 		(req.CacheWriteCostPerMillion != nil && *req.CacheWriteCostPerMillion < 0) {
-		respondError(w, http.StatusBadRequest, "model prices cannot be negative")
-		return store.Model{}, false
+		return store.Model{}, errors.New("model prices cannot be negative")
 	}
 	if req.RetryAttempts < 0 || req.RetryAttempts > 5 {
-		respondError(w, http.StatusBadRequest, "retry_attempts must be between 0 and 5")
-		return store.Model{}, false
+		return store.Model{}, errors.New("retry_attempts must be between 0 and 5")
 	}
 	if req.RequestTimeoutMS < 0 {
-		respondError(w, http.StatusBadRequest, "request_timeout_ms cannot be negative")
-		return store.Model{}, false
+		return store.Model{}, errors.New("request_timeout_ms cannot be negative")
 	}
 	if _, err := parseWeightedRoutes(req.WeightedRoutes); err != nil {
-		respondError(w, http.StatusBadRequest, err.Error())
-		return store.Model{}, false
+		return store.Model{}, err
 	}
 	route := strings.TrimSpace(req.Route)
 	if route == "" {
@@ -313,7 +321,7 @@ func (s *Server) modelFromRequest(w http.ResponseWriter, r *http.Request, pathID
 		healthRoutingEnabled = *req.HealthRoutingEnabled
 	}
 	return store.Model{
-		ID:                       id,
+		ID:                       strings.TrimSpace(req.ID),
 		ProviderID:               providerID,
 		ModelID:                  modelID,
 		Route:                    route,
@@ -330,7 +338,7 @@ func (s *Server) modelFromRequest(w http.ResponseWriter, r *http.Request, pathID
 		RetryAttempts:            req.RetryAttempts,
 		RequestTimeoutMS:         req.RequestTimeoutMS,
 		HealthRoutingEnabled:     healthRoutingEnabled,
-	}, true
+	}, nil
 }
 
 func modelAuditDetails(m store.Model) map[string]any {

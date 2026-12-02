@@ -44,6 +44,8 @@ const state = {
   adminTab: 'operations',
   playground: { route: '', system: '', draft: '', maxTokens: 1024, busy: false, messages: [] },
   chargeback: { month: '', report: null, loading: false, error: '', collapsed: {} },
+  signingKey: null,
+  configImport: { fileName: '', text: '', mode: 'merge', preview: null, result: null, error: '', busy: false },
   secret: '',
   error: '',
   notice: ''
@@ -56,7 +58,7 @@ const ADMIN_SECTIONS = [
   { id: 'cluster', label: 'Cluster', icon: 'network', description: 'Deployment mode, database backend, readiness, and node heartbeats.' },
   { id: 'requests', label: 'Requests', icon: 'file', description: 'Search gateway request metadata without prompt or response bodies.' },
   { id: 'guardrails', label: 'Guardrails', icon: 'shield', description: 'Configure built-in PII detection, redaction, and blocking policies.' },
-  { id: 'config', label: 'Configuration', icon: 'file', description: 'Export signed, sanitized admin configuration for review or migration.' },
+  { id: 'config', label: 'Configuration', icon: 'file', description: 'Export signed admin configuration, and import it to restore a gateway or promote changes to another.' },
   { id: 'providers', label: 'Providers', icon: 'server', description: 'Configure upstream providers and health state.' },
   { id: 'models', label: 'Models', icon: 'cpu', description: 'Expose model routes, prices, context metadata, and health tests.' },
   { id: 'playground', label: 'Playground', icon: 'chat', description: 'Send test chat messages through a model route to validate providers and models.' },
@@ -171,7 +173,7 @@ async function refresh() {
       state.keys = keys || [];
       state.usage = usage;
       if (state.user.role === 'admin') {
-        const [providers, users, budgets, rateLimits, adminUsage, adminModels, adminKeys, auditLogs, requestLog, guardrailPolicy, clusterStatus, usageSeries, usageDrilldowns, budgetBurnDown] = await Promise.all([
+        const [providers, users, budgets, rateLimits, adminUsage, adminModels, adminKeys, auditLogs, requestLog, guardrailPolicy, clusterStatus, usageSeries, usageDrilldowns, budgetBurnDown, signingKey] = await Promise.all([
           api('/api/admin/providers'),
           api('/api/admin/users'),
           api('/api/admin/budgets'),
@@ -185,7 +187,8 @@ async function refresh() {
           api('/api/admin/cluster/status'),
           api('/api/admin/usage/timeseries?days=30'),
           api('/api/admin/usage/drilldowns?days=30'),
-          api('/api/admin/budgets/burndown')
+          api('/api/admin/budgets/burndown'),
+          api('/api/admin/config/signing-key')
         ]);
         state.providers = providers || [];
         state.users = users || [];
@@ -198,6 +201,7 @@ async function refresh() {
         state.requestLog = requestLog || { items: [], total: 0, limit: 100, offset: 0 };
         state.guardrailPolicy = guardrailPolicy || defaultGuardrailPolicy();
         state.clusterStatus = clusterStatus || null;
+        state.signingKey = signingKey || null;
         state.usageSeries = usageSeries || [];
         state.usageDrilldowns = usageDrilldowns || { providers: [], models: [] };
         state.budgetBurnDown = budgetBurnDown || [];
@@ -544,7 +548,9 @@ function adminContentView(usage) {
     `;
   }
   if (state.adminTab === 'config') {
-    return adminPanel('Signed configuration export', 'file', 'Downloads provider, model, pricing, budget, rate-limit, and guardrail configuration without secrets or usage data.', configExportView());
+    return adminPanel('Signed configuration export', 'file', 'Downloads provider, model, pricing, budget, rate-limit, and guardrail configuration without secrets or usage data.', configExportView())
+      + adminPanel('Import a signed export', 'file', 'Restores this gateway from one of its own exports, or brings in configuration exported by a gateway it trusts.', configImportView())
+      + adminPanel('Signing key', 'shield', 'Identifies the exports this gateway makes.', configSigningKeyView());
   }
   if (state.adminTab === 'providers') {
     return `
@@ -759,6 +765,113 @@ function configExportView() {
       <span class="muted">Excludes direct provider secrets, user credentials, API key hashes, sessions, usage ledger rows, request logs, and audit logs.</span>
     </div>
   `;
+}
+
+const CONFIG_IMPORT_SECTIONS = [
+  ['providers', 'Providers'],
+  ['models', 'Models'],
+  ['budgets', 'Budgets'],
+  ['rate_limits', 'Rate limits'],
+  ['guardrails', 'Guardrail policy']
+];
+
+function configImportView() {
+  const ci = state.configImport;
+  const plan = ci.result || ci.preview;
+  return `
+    <div class="form-grid">
+      <label class="form-field"><span>Export file</span><input id="config-import-file" type="file" accept="application/json,.json" /></label>
+      <label class="form-field"><span>Mode</span><select id="config-import-mode">
+        ${option('merge', 'Merge: add and update only', ci.mode)}
+        ${option('replace', 'Replace: also remove what the file lacks', ci.mode)}
+      </select></label>
+    </div>
+    <p class="field-help">${ci.mode === 'replace'
+      ? 'Replace makes providers, models, budgets, and rate limits match the file: anything the file does not contain is removed. Users, API keys, and usage history are never changed.'
+      : 'Merge adds what is new in the file and updates what differs. Nothing is removed. Users, API keys, and usage history are never changed.'}
+      Stored provider credentials are not part of an export; existing ones are kept.</p>
+    <div class="actions">
+      <button class="btn primary" id="config-import-preview" ${ci.text && !ci.busy ? '' : 'disabled'}>Preview import</button>
+      <span class="muted">${ci.fileName ? `Selected: ${esc(ci.fileName)}` : 'Choose an export file to see what it would change. Nothing is changed until you apply it.'}</span>
+    </div>
+    ${ci.error ? `<p class="error" id="config-import-error">${esc(ci.error)}</p>` : ''}
+    ${plan ? configImportPlanView(plan, Boolean(ci.result)) : ''}
+  `;
+}
+
+function configImportPlanView(plan, applied) {
+  const changes = plan.changes || [];
+  const warnings = plan.warnings || [];
+  const summaryRows = CONFIG_IMPORT_SECTIONS.map(([key, label]) => {
+    const c = (plan.summary || {})[key] || {};
+    return `<tr><th>${esc(label)}</th><td>${Number(c.create || 0)}</td><td>${Number(c.update || 0)}</td><td>${Number(c.delete || 0)}</td><td>${Number(c.unchanged || 0)}</td></tr>`;
+  }).join('');
+  const sectionLabel = Object.fromEntries(CONFIG_IMPORT_SECTIONS);
+  const actionPill = (action) => `<span class="pill ${action === 'delete' ? 'off' : 'on'}">${esc(action)}</span>`;
+  const verb = applied ? { create: 'Created', update: 'Updated', delete: 'Removed' } : { create: 'Create', update: 'Update', delete: 'Remove' };
+  return `
+    <div class="import-plan" id="config-import-plan">
+      <div class="section-head">
+        <h3>${applied ? 'Import applied' : 'What this import would change'}</h3>
+        <span>Signed by ${esc(plan.bundle?.signed_by || '')} · <span class="mono">${esc(plan.bundle?.key_id || '')}</span> · exported ${esc(fmt(plan.bundle?.generated_at))}</span>
+      </div>
+      <table>
+        <thead><tr><th></th><th>${verb.create}</th><th>${verb.update}</th><th>${verb.delete}</th><th>Unchanged</th></tr></thead>
+        <tbody>${summaryRows}</tbody>
+      </table>
+      ${warnings.length ? `<div class="import-warnings"><strong>Needs attention</strong><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
+      ${changes.length ? `
+        <table>
+          <thead><tr><th>Setting</th><th>Change</th><th>Name</th><th>Fields</th></tr></thead>
+          <tbody>${changes.map((c) => `<tr><td>${esc(sectionLabel[c.section] || c.section)}</td><td>${actionPill(c.action)}</td><td class="mono">${esc(c.key)}</td><td class="wrap">${esc(c.detail || '')}</td></tr>`).join('')}</tbody>
+        </table>` : `<p class="muted">${applied ? 'Nothing needed to change.' : 'The configuration already matches this file. There is nothing to import.'}</p>`}
+      <div class="actions">
+        ${applied ? '<button class="btn" id="config-import-clear">Done</button>' : `
+          <button class="btn ${plan.mode === 'replace' ? 'danger' : 'primary'}" id="config-import-apply" ${changes.length && !state.configImport.busy ? '' : 'disabled'}>Apply import</button>
+          <button class="btn" id="config-import-clear">Cancel</button>`}
+      </div>
+    </div>
+  `;
+}
+
+function configSigningKeyView() {
+  const key = state.signingKey;
+  if (!key) return '<p class="muted">The signing key could not be loaded.</p>';
+  const trusted = key.trusted_key_ids || [];
+  return `
+    <table>
+      <tr><th>Key ID</th><td class="mono">${esc(key.key_id)}</td></tr>
+      <tr><th>Public key</th><td><span class="mono" id="config-public-key">${esc(key.public_key)}</span> <button class="btn" id="config-copy-public-key">Copy</button></td></tr>
+      <tr><th>Trusted keys</th><td>${trusted.length ? trusted.map((id) => `<span class="mono">${esc(id)}</span>`).join(', ') : '<span class="muted">None. This gateway imports only its own exports.</span>'}</td></tr>
+    </table>
+    <p class="field-help">To let another gateway import this gateway's exports, add the public key above to <span class="mono">PHLOX_GW_CONFIG_TRUSTED_KEYS</span> on that gateway and restart it. The public key is not a secret.</p>
+  `;
+}
+
+async function runConfigImport(apply) {
+  const ci = state.configImport;
+  if (!ci.text || ci.busy) return;
+  ci.busy = true;
+  ci.error = '';
+  render();
+  try {
+    const params = new URLSearchParams({ mode: ci.mode });
+    if (apply && ci.preview) params.set('plan_digest', ci.preview.plan_digest);
+    const response = await api(`/api/admin/config/import${apply ? '' : '/preview'}?${params}`, { method: 'POST', body: ci.text });
+    if (apply) {
+      state.configImport = { fileName: '', text: '', mode: ci.mode, preview: null, result: response, error: '', busy: false };
+      state.notice = 'Configuration imported.';
+      await refresh();
+      return;
+    }
+    ci.preview = response;
+    ci.result = null;
+  } catch (err) {
+    ci.error = err.message;
+    if (apply) ci.preview = null;
+  }
+  ci.busy = false;
+  render();
 }
 
 function clusterStatusView() {
@@ -2147,6 +2260,41 @@ function afterRender() {
       link.remove();
       URL.revokeObjectURL(objectUrl);
       state.notice = 'Signed configuration export downloaded.';
+      render();
+    };
+  }
+  const configImportFile = document.getElementById('config-import-file');
+  if (configImportFile) {
+    configImportFile.onchange = async () => {
+      const file = configImportFile.files[0];
+      if (!file) return;
+      const mode = state.configImport.mode;
+      state.configImport = { fileName: file.name, text: await file.text(), mode, preview: null, result: null, error: '', busy: false };
+      render();
+    };
+    document.getElementById('config-import-mode').onchange = (event) => {
+      // A plan belongs to the mode it was made for.
+      state.configImport.mode = event.target.value;
+      state.configImport.preview = null;
+      state.configImport.error = '';
+      render();
+    };
+    document.getElementById('config-import-preview').onclick = () => runConfigImport(false);
+    const applyImport = document.getElementById('config-import-apply');
+    if (applyImport) applyImport.onclick = () => runConfigImport(true);
+    const clearImport = document.getElementById('config-import-clear');
+    if (clearImport) {
+      clearImport.onclick = () => {
+        state.configImport = { fileName: '', text: '', mode: state.configImport.mode, preview: null, result: null, error: '', busy: false };
+        render();
+      };
+    }
+  }
+  const copyPublicKey = document.getElementById('config-copy-public-key');
+  if (copyPublicKey) {
+    copyPublicKey.onclick = async () => {
+      await navigator.clipboard.writeText(state.signingKey?.public_key || '');
+      state.notice = 'Public key copied.';
       render();
     };
   }
