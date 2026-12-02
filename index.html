@@ -489,6 +489,7 @@ footer{border-top:1px solid var(--border);padding:44px 0;background:var(--bg-sof
       <span class="chip">Azure AI Foundry (Claude)</span>
       <span class="chip">AWS Bedrock</span>
       <span class="chip">Google Gemini</span>
+      <span class="chip">Google Vertex AI</span>
       <span class="chip">OpenRouter</span>
       <span class="chip">LiteLLM</span>
       <span class="chip local">Ollama</span>
@@ -549,10 +550,13 @@ footer{border-top:1px solid var(--border);padding:44px 0;background:var(--bg-sof
       <div class="card reveal"><div class="ico">📜</div><h3>Immutable audit log</h3><p>Every login, admin action, and API-key lifecycle event recorded with actor, target, details, and source IP. Forwarding headers are honored only from proxies you name, so callers cannot choose the address recorded for them.</p></div>
       <div class="card reveal"><div class="ico">🕵️</div><h3>Private by design</h3><p>Request metadata search and CSV export without storing prompt text, response bodies, image bytes, tool contents, or secrets — by default.</p></div>
       <div class="card reveal"><div class="ico">🧪</div><h3>Admin playground</h3><p>Send test chat messages through any model route to validate providers and models end to end — no API key required.</p></div>
-      <div class="card reveal"><div class="ico">📦</div><h3>Signed config export</h3><p>Ed25519-signed, sanitized configuration export for review, backup, and environment promotion — secrets and credentials never leave the box.</p></div>
+      <div class="card reveal"><div class="ico">📦</div><h3>Signed config export &amp; import</h3><p>Ed25519-signed, sanitized configuration export for review and backup. Import it to restore a gateway or promote changes to another: every change is previewed first, and only exports signed by keys you trust are accepted. Secrets and credentials never leave the box.</p></div>
       <div class="card reveal"><div class="ico">🔒</div><h3>Credentials encrypted at rest</h3><p>Provider API keys and cloud credentials are encrypted with AES-256-GCM under a key kept outside the database, so a database copy or backup alone does not expose them. Key rotation is built in.</p></div>
       <div class="card reveal"><div class="ico">🧮</div><h3>Prompt-cache-aware billing</h3><p>Cached input and reasoning tokens are recorded separately for OpenAI-compatible, Anthropic, and Bedrock routes, and cached input is billed at cache rates — so coding-agent traffic is charged what the provider charges.</p></div>
       <div class="card reveal"><div class="ico">🧱</div><h3>Hardened admin console</h3><p>Dashboard sessions live in an HttpOnly cookie that page scripts cannot read, state-changing requests must be same-origin, and a Content Security Policy allows only the console’s own scripts.</p></div>
+      <div class="card reveal"><div class="ico">🧩</div><h3>The APIs your agents speak</h3><p>Chat completions, the Anthropic Messages API, the OpenAI Responses API, embeddings, and token counting — each with the same budgets, rate limits, guardrails, and cost accounting.</p></div>
+      <div class="card reveal"><div class="ico">☁️</div><h3>Google Cloud without API keys</h3><p>Reach Gemini and Claude on Vertex AI with a service-account key, or with the identity already attached to your VM, Cloud Run service, or GKE workload. Access tokens are obtained and renewed for you.</p></div>
+      <div class="card reveal"><div class="ico">🚢</div><h3>Containers &amp; Kubernetes</h3><p>An official multi-architecture image on a distroless base that runs as a non-root user, a Docker Compose example, and a Helm chart for single-node and multi-replica deployments.</p></div>
     </div>
   </div>
 </section>
@@ -594,7 +598,7 @@ footer{border-top:1px solid var(--border);padding:44px 0;background:var(--bg-sof
           <li><strong>Explicit cluster mode</strong> — <code style="font-family:var(--mono);font-size:.85em;color:var(--violet-bright)">cluster-postgres</code> with migration locking, node heartbeats, and readiness checks.</li>
           <li><strong>Cluster admin UI</strong> — see every node’s status, heartbeat, and database target at a glance.</li>
           <li><strong>Load-balancer friendly</strong> — <code style="font-family:var(--mono);font-size:.85em;color:var(--violet-bright)">/health</code> for liveness and <code style="font-family:var(--mono);font-size:.85em;color:var(--violet-bright)">/ready</code> for database-and-heartbeat readiness.</li>
-          <li><strong>Ops-ready</strong> — systemd, macOS, and Windows guidance, reverse-proxy patterns, and a single-host demo cluster script.</li>
+          <li><strong>Ops-ready</strong> — an official container image and Helm chart, systemd, macOS, and Windows guidance, reverse-proxy patterns, and a single-host demo cluster script.</li>
         </ul>
       </div>
       <figure class="feat-media">
@@ -797,6 +801,7 @@ footer{border-top:1px solid var(--border);padding:44px 0;background:var(--bg-sof
     </div>
     <div class="download-resources reveal">
       <a href="https://github.com/robert-mcdermott/phlox-gw/releases/latest/download/checksums.txt">SHA-256 checksums</a>
+      <a href="https://github.com/robert-mcdermott/phlox-gw/blob/main/docs/CONTAINERS.md" target="_blank" rel="noopener">Container image &amp; Helm chart</a>
       <a href="https://github.com/robert-mcdermott/phlox-gw/releases" target="_blank" rel="noopener">Release notes &amp; previous versions</a>
       <a href="https://github.com/robert-mcdermott/phlox-gw/blob/main/docs/INSTALLING.md" target="_blank" rel="noopener">Installation &amp; verification</a>
       <a href="https://github.com/robert-mcdermott/phlox-gw#quick-start-from-source" target="_blank" rel="noopener">Build from source</a>
@@ -841,7 +846,7 @@ footer{border-top:1px solid var(--border);padding:44px 0;background:var(--bg-sof
       </div>
       <ol class="qs-steps reveal">
         <li><h4>Install and run</h4><p>Use the checksum-verifying shell installer on macOS, Linux, or WSL, or the PowerShell installer on native Windows. SQLite means zero infrastructure to start.</p></li>
-        <li><h4>Add providers &amp; models</h4><p>Point at OpenAI, Anthropic, Azure, Bedrock, Gemini, or your local Ollama/vLLM. Keys can live in env vars — stored secrets are encrypted at rest, write-only, and never returned to the browser.</p></li>
+        <li><h4>Add providers &amp; models</h4><p>Point at OpenAI, Anthropic, Azure, Bedrock, Gemini, Vertex AI, or your local Ollama/vLLM. Keys can live in env vars — stored secrets are encrypted at rest, write-only, and never returned to the browser.</p></li>
         <li><h4>Set prices, budgets &amp; limits</h4><p>USD per million tokens per model, monthly caps per user/department/key, RPM &amp; TPM limits at any scope.</p></li>
         <li><h4>Validate in the playground</h4><p>Test every route from the admin UI before a single client connects — no API key needed.</p></li>
         <li><h4>Point your apps at it</h4><p>Swap the base URL in any OpenAI or Anthropic SDK. Existing code keeps working; governance turns on.</p></li>
