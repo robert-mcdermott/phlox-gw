@@ -51,6 +51,7 @@ are configured, run `claude /logout` when you want it to use only the gateway AP
 | --- | --- | --- |
 | `GET` | `/v1/models` | List enabled models visible through the OpenAI-compatible surface. |
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat completions for OpenAI-compatible providers and Bedrock routes. |
+| `POST` | `/v1/responses` | OpenAI Responses API, stateless, translated to any provider type. |
 | `POST` | `/v1/embeddings` | OpenAI-compatible embeddings for models on OpenAI-compatible providers. |
 | `POST` | `/anthropic/v1/messages` | Anthropic-compatible messages for Anthropic-compatible providers, with streaming and non-streaming translation to OpenAI-compatible and Bedrock routes. |
 | `POST` | `/anthropic/v1/messages/count_tokens` | Input token count for an Anthropic Messages request, counted by the provider or estimated by the gateway. |
@@ -197,6 +198,62 @@ events. When the selected route is backed by Bedrock, Phlox-GW translates Bedroc
 ConverseStream text and tool-use events to the same Anthropic event shape. Usage is
 captured from compatible stream usage events when present, with token estimates used when
 upstream providers omit streaming usage.
+
+## Responses API
+
+`POST /v1/responses` accepts OpenAI Responses API requests, which newer OpenAI SDKs and
+coding agents use instead of chat completions. Phlox-GW translates each request to a chat
+completion and runs it through the same pipeline as `/v1/chat/completions`, so a Responses
+client can use a route on any provider type, including Anthropic-compatible and Bedrock
+routes, with the same API key policy, budgets, rate limits, guardrails, fallback routing,
+and usage accounting.
+
+```bash
+curl -sS http://127.0.0.1:8080/v1/responses \
+  -H "Authorization: Bearer pgw-sk-your-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "openai/gpt-5.5",
+    "instructions": "Answer in one sentence.",
+    "input": "What does an LLM gateway do?"
+  }'
+```
+
+Set `"stream": true` to receive Responses streaming events (`response.created`,
+`response.output_text.delta`, `response.function_call_arguments.delta`,
+`response.completed`, and the rest of the text and function-call sequence).
+
+What is supported:
+
+| Request feature | Behavior |
+| --- | --- |
+| `input` as a string or an array of items | `message`, `function_call`, and `function_call_output` items are translated. `reasoning` items are accepted and ignored. Other item types return `400`. |
+| `instructions` | Sent as the system message. |
+| Text and image content | `input_text`, `output_text`, and `input_image` with an `image_url`. `input_file` and images by `file_id` return `400`. |
+| Function tools and `tool_choice` | Supported, including parallel calls and streamed arguments. |
+| Hosted tools such as web search | Dropped from the request, because only OpenAI's own platform can run them. |
+| `max_output_tokens`, `temperature`, `top_p`, `parallel_tool_calls`, `reasoning.effort`, `text.format`, `metadata`, `user` | Supported. |
+| `previous_response_id`, `conversation`, `background` | Return `400`. The gateway does not store responses, so send the full conversation in `input` on every request. |
+| `store` | Accepted and ignored. Responses are never stored, and the response reports `"store": false`. |
+
+Usage is reported in the Responses shape (`input_tokens`, `output_tokens`, and the
+cached and reasoning token details). A response cut off by the token limit has
+`"status": "incomplete"`. A stream that the provider drops ends with `response.failed`.
+
+To point a coding agent that speaks the Responses API at the gateway, give it the
+gateway's `/v1` base URL and a Phlox-GW API key. For example, in the agent's provider
+configuration:
+
+```toml
+model = "openai/gpt-5.5"
+model_provider = "phlox-gw"
+
+[model_providers.phlox-gw]
+name = "Phlox-GW"
+base_url = "http://127.0.0.1:8080/v1"
+env_key = "PHLOX_GW_API_KEY"
+wire_api = "responses"
+```
 
 ## Counting Tokens
 

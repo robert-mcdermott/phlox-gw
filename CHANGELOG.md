@@ -10,6 +10,12 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ### Added
 
+- `POST /v1/responses`, the OpenAI Responses API, for the SDKs and coding agents that use
+  it instead of chat completions. Requests are translated to the chat pipeline, so they
+  work with every provider type and inherit budgets, rate limits, guardrails, fallback
+  routing, and cost accounting. Streaming and function tools are supported. The endpoint
+  is stateless: `previous_response_id` and hosted tools are not supported.
+
 - `POST /v1/embeddings` for models on OpenAI-compatible providers, including Azure OpenAI
   and Google Gemini, with the same budgets, rate limits, guardrails, fallback routing, and
   cost accounting as chat.

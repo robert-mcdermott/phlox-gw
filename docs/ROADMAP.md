@@ -58,6 +58,8 @@
 - [x] Anthropic-compatible `count_tokens` endpoint, counted by the provider where it can
   be and estimated by the gateway otherwise.
 - [x] PowerShell installer for native Windows.
+- [x] OpenAI Responses API surface, stateless, translated to the chat pipeline so it works
+  with every provider type, with function tools and streaming.
 
 ## Next
 
@@ -79,8 +81,8 @@
     `usage` command that shows the user's spend against their budget.
   - Administrator-published defaults (enabled agents, default routes per agent) that the
     helper fetches from the gateway, so users supply only the gateway URL.
-  - Depends on the Responses API surface below, which some agents require.
-- OpenAI Responses API surface, needed by current coding agents.
+- Native Responses API pass-through to providers that implement it, to keep hosted tools,
+  reasoning items, and server-side conversation state that translation cannot carry.
 - Embeddings for Bedrock embedding models.
 
 ## Later

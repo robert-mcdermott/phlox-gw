@@ -217,6 +217,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /v1/models", s.requireAPIKey(s.openAIModels))
 	mux.HandleFunc("POST /v1/chat/completions", s.requireAPIKey(s.openAIChatCompletions))
 	mux.HandleFunc("POST /v1/embeddings", s.requireAPIKey(s.openAIEmbeddings))
+	mux.HandleFunc("POST /v1/responses", s.requireAPIKey(s.openAIResponses))
 	mux.HandleFunc("POST /anthropic/v1/messages", s.requireAPIKey(s.anthropicMessages))
 	mux.HandleFunc("POST /anthropic/v1/messages/count_tokens", s.requireAPIKey(s.anthropicCountTokens))
 	mux.HandleFunc("/", s.static)
