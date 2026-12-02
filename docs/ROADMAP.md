@@ -53,12 +53,18 @@
 - [x] In-memory rate-limit counters for single-node deployments, rebuilt from the usage
   ledger at startup, removing the per-request ledger aggregate queries. Cluster mode
   continues to read the shared ledger.
+- [x] `/v1/embeddings` gateway endpoint for OpenAI-compatible providers, with per-model
+  pricing, budgets, rate limits, guardrails, and fallback routing.
+- [x] Anthropic-compatible `count_tokens` endpoint, counted by the provider where it can
+  be and estimated by the gateway otherwise.
+- [x] PowerShell installer for native Windows.
+- [x] OpenAI Responses API surface, stateless, translated to the chat pipeline so it works
+  with every provider type, with function tools and streaming.
 
 ## Next
 
 - External secrets management (Vault and AWS Secrets Manager backends) for provider
   credentials.
-- `/v1/embeddings` gateway endpoint with per-model pricing, budgets, and rate limits.
 - Official container image, Dockerfile, and Kubernetes/Helm deployment guidance.
 - Signed configuration import/restore workflow to complete environment promotion.
 - Client setup helper for coding agents and SDK tools, delivered in stages:
@@ -75,10 +81,9 @@
     `usage` command that shows the user's spend against their budget.
   - Administrator-published defaults (enabled agents, default routes per agent) that the
     helper fetches from the gateway, so users supply only the gateway URL.
-  - Depends on the Responses API surface and the Anthropic token-counting endpoint below,
-    which some agents require.
-- OpenAI Responses API surface and Anthropic-compatible `count_tokens`, needed by current
-  coding agents.
+- Native Responses API pass-through to providers that implement it, to keep hosted tools,
+  reasoning items, and server-side conversation state that translation cannot carry.
+- Embeddings for Bedrock embedding models.
 
 ## Later
 

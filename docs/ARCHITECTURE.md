@@ -46,7 +46,11 @@ The most useful thing to internalize is the path a `/v1/chat/completions` or
 2. **`middleware.go`** — `requireAPIKey` authenticates the caller's gateway
    key (`requireSession`/`requireAdmin` do the same for dashboard routes).
 3. **`gateway.go`** — the thin entry points (`openAIChatCompletions`,
-   `anthropicMessages`, `openAIModels`). They parse the body, apply input
+   `anthropicMessages`, `openAIModels`). **`embeddings.go`** and
+   **`counttokens.go`** hold the entry points for `/v1/embeddings` and
+   `/anthropic/v1/messages/count_tokens`. **`responses.go`** and
+   **`responses_stream.go`** serve `/v1/responses` by translating to and
+   from a chat completion and calling `openAIChatCompletions`. They parse the body, apply input
    guardrails, and orchestrate the steps below.
 4. **`guardrails.go`** — PII/API-key/custom-regex evaluation and redaction,
    applied to input here and to output later in the protocol files.
