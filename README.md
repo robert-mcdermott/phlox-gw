@@ -56,8 +56,8 @@ non-prerelease GitHub Release, so they do not need to change for every new versi
 
 The [checksum manifest](https://github.com/robert-mcdermott/phlox-gw/releases/latest/download/checksums.txt)
 contains SHA-256 hashes for every binary. Use the
-[v0.1.0 release page](https://github.com/robert-mcdermott/phlox-gw/releases/tag/v0.1.0)
-for the initial release notes and version-pinned downloads.
+[releases page](https://github.com/robert-mcdermott/phlox-gw/releases) for release notes
+and version-pinned downloads, and the [changelog](CHANGELOG.md) for upgrade notes.
 
 #### macOS
 
@@ -287,7 +287,7 @@ scripts\build-release.ps1
 ### Versioning Releases
 
 The repository-root [`VERSION`](VERSION) file is the single source of truth for the
-Phlox-GW product version. The current release line is `v0.1.0`. Development builds embed
+Phlox-GW product version. The current release line is `v0.2.0`. Development builds embed
 that file directly. The release scripts read the same file and stamp the version, current
 Git commit, and UTC build time into every platform binary.
 
