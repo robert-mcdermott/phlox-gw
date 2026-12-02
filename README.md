@@ -336,7 +336,7 @@ scripts\build-release.ps1
 ### Versioning Releases
 
 The repository-root [`VERSION`](VERSION) file is the single source of truth for the
-Phlox-GW product version. The current release line is `v0.2.0`. Development builds embed
+Phlox-GW product version. The current release line is `v0.3.0`. Development builds embed
 that file directly. The release scripts read the same file and stamp the version, current
 Git commit, and UTC build time into every platform binary.
 
@@ -347,7 +347,7 @@ review.
 To prepare the next release:
 
 1. Change `VERSION` to the next semantic version, including the leading `v`, such as
-   `v0.2.0` or `v0.2.0-rc.1`.
+   `v0.3.0` or `v0.3.0-rc.1`.
 2. Commit the version change with the release changes.
 3. Run `scripts/build-release.sh` or `scripts\build-release.ps1`.
 4. Run the native artifact with `--version` and confirm the version and commit.

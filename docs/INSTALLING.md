@@ -108,7 +108,7 @@ Install a specific release:
 ```bash
 curl --proto '=https' --tlsv1.2 -fsSL \
   https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.sh |
-  PHLOX_GW_VERSION=v0.2.0 sh
+  PHLOX_GW_VERSION=v0.3.0 sh
 ```
 
 Choose another user-writable directory:
@@ -122,7 +122,7 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 The equivalent command-line options are useful with a downloaded installer:
 
 ```bash
-sh install-phlox-gw.sh --version v0.2.0 --install-dir "$HOME/bin"
+sh install-phlox-gw.sh --version v0.3.0 --install-dir "$HOME/bin"
 ```
 
 For a system-wide installation, inspect the script before deliberately granting elevated
@@ -145,7 +145,7 @@ parameters when the script is run from a file or a script block:
 
 | Environment variable | Parameter | Purpose |
 | --- | --- | --- |
-| `PHLOX_GW_VERSION` | `-Version` | A release tag such as `v0.2.0`. Defaults to the latest stable release. |
+| `PHLOX_GW_VERSION` | `-Version` | A release tag such as `v0.3.0`. Defaults to the latest stable release. |
 | `PHLOX_GW_INSTALL_DIR` | `-InstallDir` | An absolute installation directory. Defaults to `%LocalAppData%\Programs\Phlox-GW`. |
 | `PHLOX_GW_NO_PATH_UPDATE` | `-NoPathUpdate` | Leave the user `PATH` alone. |
 | `PHLOX_GW_ARCH` | `-Architecture` | `amd64` or `arm64`, if detecting the CPU fails. |
@@ -154,13 +154,13 @@ parameters when the script is run from a file or a script block:
 Install a specific release:
 
 ```powershell
-$env:PHLOX_GW_VERSION = 'v0.2.0'; irm https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.ps1 | iex
+$env:PHLOX_GW_VERSION = 'v0.3.0'; irm https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.ps1 | iex
 ```
 
 Pass parameters without saving the script:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.ps1))) -Version v0.2.0 -InstallDir "$HOME\bin" -NoPathUpdate
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.ps1))) -Version v0.3.0 -InstallDir "$HOME\bin" -NoPathUpdate
 ```
 
 Administrator privileges are not required for a directory owned by the current user. If

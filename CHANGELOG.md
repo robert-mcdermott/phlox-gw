@@ -8,8 +8,31 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+### Upgrade notes
+
+Read these before upgrading from v0.2.0.
+
+- **Back up the database first.** The schema is updated when the gateway starts. On
+  SQLite the providers table is rebuilt to accept the new provider types.
+- **Clusters: upgrade every node before using the new features.** A node still running
+  v0.2.0 cannot call a Vertex AI provider. Nodes can be upgraded one at a time.
+- **Clusters: share the export signing key to import on any node.** A node accepts for
+  import only exports signed with its own key or a trusted one. Unless the nodes share
+  `PHLOX_GW_CONFIG_SIGNING_KEY_FILE`, each node accepts only the exports it made itself.
+- **Exports now include AWS access key IDs.** A configuration export lists the access key
+  ID of each Bedrock provider that uses access keys, so the provider can be recreated.
+  Secret keys are still never exported.
+
 ### Added
 
+- Google Vertex AI providers. The `vertex` type serves Gemini and other publisher models
+  through Vertex AI's OpenAI-compatible endpoint, and `vertex-anthropic` serves Claude.
+  Both authenticate with a service-account key stored encrypted on the provider, or with
+  Application Default Credentials from the gateway's environment, including an attached
+  service account on Compute Engine, Cloud Run, or GKE. See the
+  [Provider Setup Guide](docs/PROVIDERS.md#google-vertex-ai).
 - Signed configuration import. An export can be imported from `Admin -> Configuration` or
   the API to restore a gateway, or to promote configuration to another gateway that
   trusts the signer through the new `PHLOX_GW_CONFIG_TRUSTED_KEYS` setting. Every import
@@ -17,43 +40,34 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
   transaction. Exports from unknown signers and exports changed after signing are
   refused. See
   [Signed Configuration Import](docs/OPERATIONS.md#signed-configuration-import).
-- Configuration exports now include the access key ID of Bedrock providers that use
-  access keys, and the project, location, and authentication method of Vertex AI
-  providers. Secret keys are still never exported.
-
-- Google Vertex AI providers. The `vertex` type serves Gemini and other publisher models
-  through Vertex AI's OpenAI-compatible endpoint, and `vertex-anthropic` serves Claude.
-  Both authenticate with a service-account key stored encrypted on the provider, or with
-  Application Default Credentials from the gateway's environment, including an attached
-  service account on Compute Engine, Cloud Run, or GKE. See the
-  [Provider Setup Guide](docs/PROVIDERS.md#google-vertex-ai). In cluster mode, upgrade
-  every node before adding a Vertex AI provider.
-
-- An official container image, `ghcr.io/robert-mcdermott/phlox-gw`, for `linux/amd64` and
-  `linux/arm64`. It is built on a distroless base, runs as a non-root user, and works with
-  a read-only root filesystem.
-- A Helm chart in `deploy/helm/phlox-gw` with single-node SQLite, single-node Postgres, and
-  multi-replica Postgres modes, and a Docker Compose example in `deploy/compose`.
-- `PHLOX_GW_SHUTDOWN_TIMEOUT`, which sets how long in-flight requests are given to finish
-  when the gateway is asked to stop. The default stays at 10 seconds.
-
 - `POST /v1/responses`, the OpenAI Responses API, for the SDKs and coding agents that use
   it instead of chat completions. Requests are translated to the chat pipeline, so they
   work with every provider type and inherit budgets, rate limits, guardrails, fallback
   routing, and cost accounting. Streaming and function tools are supported. The endpoint
   is stateless: `previous_response_id` and hosted tools are not supported.
-
 - `POST /v1/embeddings` for models on OpenAI-compatible providers, including Azure OpenAI
   and Google Gemini, with the same budgets, rate limits, guardrails, fallback routing, and
   cost accounting as chat.
 - `POST /anthropic/v1/messages/count_tokens`, which coding agents call to size a prompt.
   Routes on Anthropic-compatible providers are counted by the provider; other routes
   return the gateway's estimate, marked by the `X-Phlox-GW-Token-Count` header.
-
+- An official container image, `ghcr.io/robert-mcdermott/phlox-gw`, for `linux/amd64` and
+  `linux/arm64`. It is built on a distroless base, runs as a non-root user, and works with
+  a read-only root filesystem. See [Running Phlox-GW In Containers](docs/CONTAINERS.md).
+- A Helm chart in `deploy/helm/phlox-gw` with single-node SQLite, single-node Postgres, and
+  multi-replica Postgres modes, and a Docker Compose example in `deploy/compose`.
 - `install.ps1`, a PowerShell installer for native Windows on x86-64 and ARM64. It
   verifies the SHA-256 checksum and the binary's version before installing to
   `%LocalAppData%\Programs\Phlox-GW`, adds that directory to the user `PATH`, and can
   upgrade under a running gateway.
+- `PHLOX_GW_SHUTDOWN_TIMEOUT`, which sets how long in-flight requests are given to finish
+  when the gateway is asked to stop. The default stays at 10 seconds.
+
+### Changed
+
+- Configuration exports now include the access key ID of Bedrock providers that use
+  access keys, and the project, location, and authentication method of Vertex AI
+  providers.
 
 ## [0.2.0] - 2026-12-02
 
@@ -154,6 +168,7 @@ Initial public release.
 - Signed configuration export, optional Postgres backend, and cluster mode.
 - Embedded admin dashboard in a single Go binary, with SQLite by default.
 
-[Unreleased]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/robert-mcdermott/phlox-gw/releases/tag/v0.1.0
