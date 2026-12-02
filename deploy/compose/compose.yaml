@@ -1,0 +1,33 @@
+# Single-node Phlox-GW with SQLite, for Docker Compose or Podman Compose.
+#
+#   export PHLOX_GW_SESSION_SECRET="$(openssl rand -base64 48)"
+#   docker compose -f deploy/compose/compose.yaml up -d
+#   docker compose -f deploy/compose/compose.yaml logs phlox-gw   # one-time admin password
+#
+# The gateway serves plain HTTP. It is published on localhost only; put a
+# TLS-terminating reverse proxy in front of it before exposing it, and set
+# PHLOX_GW_TRUSTED_PROXIES to that proxy's address.
+
+services:
+  phlox-gw:
+    image: ghcr.io/robert-mcdermott/phlox-gw:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      PHLOX_GW_SESSION_SECRET: "${PHLOX_GW_SESSION_SECRET:?set PHLOX_GW_SESSION_SECRET to a long random value}"
+      # Provider API keys referenced by name from Admin -> Providers:
+      # OPENAI_API_KEY: "${OPENAI_API_KEY}"
+      # ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
+    volumes:
+      # Holds the SQLite database and the key that encrypts stored provider
+      # credentials. Back both up, and keep the key copy somewhere else.
+      - phlox-gw-data:/data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  phlox-gw-data:

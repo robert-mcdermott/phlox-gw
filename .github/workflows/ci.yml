@@ -119,6 +119,28 @@ jobs:
       - name: Install, upgrade, and reject bad input
         run: scripts/test-install.ps1
 
+  container:
+    name: Container image and Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Lint and render the Helm chart
+        run: scripts/test-helm-chart.sh
+
+      - name: Build the container image
+        run: |
+          docker build \
+            --build-arg COMMIT="${GITHUB_SHA::12}" \
+            --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --tag phlox-gw:ci .
+
+      - name: Run the container image
+        run: scripts/test-container.sh phlox-gw:ci
+
   race:
     name: Race detector
     runs-on: ubuntu-latest

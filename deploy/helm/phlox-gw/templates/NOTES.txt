@@ -1,0 +1,27 @@
+Phlox-GW {{ .Chart.AppVersion }} is starting in {{ .Values.deploymentMode }} mode.
+
+1. Get the one-time administrator password. It is printed once, when a new
+   database is first started:
+
+     kubectl logs --namespace {{ .Release.Namespace }} deployment/{{ include "phlox-gw.fullname" . }} | grep -A3 "FIRST-RUN ADMINISTRATOR"
+
+2. Open the dashboard:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+
+     http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}/
+{{- end }}
+{{- else }}
+
+     kubectl port-forward --namespace {{ .Release.Namespace }} service/{{ include "phlox-gw.fullname" . }} 8080:{{ .Values.service.port }}
+
+   then visit http://127.0.0.1:8080 and sign in as "admin".
+{{- end }}
+{{- if not .Values.trustedProxies }}
+
+Set trustedProxies to your ingress controller's address range so the audit
+log records real client addresses instead of the proxy's.
+{{- end }}
+
+Keep a copy of the secrets key outside the cluster's database backups. Stored
+provider credentials cannot be read without it.

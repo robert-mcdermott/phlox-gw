@@ -62,6 +62,26 @@ powershell -ExecutionPolicy Bypass -File .\install-phlox-gw.ps1
 See the [Installation Guide](docs/INSTALLING.md) for version pinning, custom installation
 directories, system-wide installation, checksum scope, first-run guidance, and upgrades.
 
+### Containers and Kubernetes
+
+From v0.3.0, each release is also published as a container image for `linux/amd64` and
+`linux/arm64`:
+
+```bash
+docker run -d --name phlox-gw \
+  -p 127.0.0.1:8080:8080 \
+  -v phlox-gw-data:/data \
+  -e PHLOX_GW_SESSION_SECRET="$(openssl rand -base64 48)" \
+  ghcr.io/robert-mcdermott/phlox-gw:latest
+
+docker logs phlox-gw   # one-time administrator password
+```
+
+A Helm chart for Kubernetes is in [`deploy/helm/phlox-gw`](deploy/helm/phlox-gw), with a
+single-node SQLite mode and a multi-replica Postgres mode. See
+[Running Phlox-GW In Containers](docs/CONTAINERS.md) for hardening options, the data
+volume, Docker Compose, and the chart's settings.
+
 ### Manual downloads
 
 Direct downloads remain available for environments that prohibit remote installer
@@ -589,6 +609,8 @@ draft pattern changes before saving.
   ownership, signing, checksums, and post-release verification.
 - [Operator Guide](docs/OPERATIONS.md): build, configuration, SSO, deployment, backups,
   and troubleshooting.
+- [Containers and Kubernetes](docs/CONTAINERS.md): the container image, Docker Compose,
+  and the Helm chart.
 - [Provider Setup Guide](docs/PROVIDERS.md): field-by-field setup tables for every
   provider type.
 - [API Usage](docs/API_USAGE.md): client endpoints, curl examples, streaming, errors, and
@@ -616,6 +638,8 @@ embed.go            Go embed declaration for frontend/dist
 VERSION             Product version source used by development and release builds
 install.sh          Checksum-verifying macOS/Linux release installer
 install.ps1         Checksum-verifying Windows release installer
+Dockerfile          Container image build
+deploy/              Docker Compose example and Helm chart
 internal/auth/       Password hashing, API key generation, and signed session tokens
 internal/config/     Environment and data path loading
 internal/httpapi/    Browser, admin, API key, provider, and gateway handlers

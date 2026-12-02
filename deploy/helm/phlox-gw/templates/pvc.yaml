@@ -1,0 +1,21 @@
+{{- if and (include "phlox-gw.usesClaim" .) (not .Values.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "phlox-gw.fullname" . }}
+  labels:
+    {{- include "phlox-gw.labels" . | nindent 4 }}
+  annotations:
+    # The volume holds the database and the secrets key. Keep it when the
+    # release is uninstalled.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    {{- toYaml .Values.persistence.accessModes | nindent 4 }}
+  {{- if .Values.persistence.storageClass }}
+  storageClassName: {{ .Values.persistence.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size | quote }}
+{{- end }}

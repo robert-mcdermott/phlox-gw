@@ -70,6 +70,7 @@ Every pull request must pass these jobs:
 | Race detector | `go test -race ./...` |
 | Vulnerability scan | `govulncheck` finds no reachable vulnerabilities |
 | Installer | `install.sh` works on Linux and macOS, and `install.ps1` works on Windows x86-64 and ARM64 under Windows PowerShell 5.1 and PowerShell 7 |
+| Container image and Helm chart | The chart lints and renders for every deployment mode and rejects unusable values; the image builds, runs read-only as a non-root user, keeps its data across a restart, and stops cleanly |
 | Release build | All five release targets cross-compile and their checksums verify |
 
 ### Tests

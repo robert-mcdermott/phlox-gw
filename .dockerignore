@@ -1,0 +1,29 @@
+# Keep the build context small and free of local state. Anything the Go build
+# does not read stays out, especially databases and key files.
+.git
+.github
+.claude
+.gocache
+.gomodcache
+.playwright-cli
+.phlox-gw-data
+.phlox-gw-cluster-demo
+.DS_Store
+**/.DS_Store
+dist
+output
+deploy
+docs
+node_modules
+frontend/node_modules
+*.db
+*.db-*
+*.backup
+phlox-gw
+phlox-gw.exe
+phlox-gw-*
+phlox-gw-signing-key.json
+phlox-gw-secrets.key
+.env
+Dockerfile
+.dockerignore
