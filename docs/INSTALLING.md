@@ -13,8 +13,9 @@ or a configuration file at runtime.
 | Windows | x86-64 | `phlox-gw-windows-amd64.exe` |
 | Windows | ARM64 | `phlox-gw-windows-arm64.exe` |
 
-The shell installer supports macOS, Linux, and Windows Subsystem for Linux (WSL). Native
-Windows installations use the PowerShell workflow below. Intel Macs are not supported
+The shell installer, `install.sh`, supports macOS, Linux, and Windows Subsystem for Linux
+(WSL). The PowerShell installer, `install.ps1`, supports native Windows on x86-64 and
+ARM64, with Windows PowerShell 5.1 or PowerShell 7. Intel Macs are not supported
 because Phlox-GW does not currently publish a macOS AMD64 binary.
 
 ## Recommended Installation
@@ -42,39 +43,38 @@ It does not use `sudo`, modify `PATH`, create Phlox-GW application data, or star
 gateway. If `$HOME/.local/bin` is not already in `PATH`, the installer prints the exact
 installed path and leaves shell configuration unchanged.
 
-### Native Windows with PowerShell
+### Native Windows
 
-Open PowerShell and create a user-local directory for the executable:
-
-```powershell
-$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Phlox-GW"
-New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-Set-Location $InstallDir
-```
-
-Download the latest stable x86-64 release and its checksum manifest, verify the binary,
-and confirm its version:
+Install the latest stable release from PowerShell:
 
 ```powershell
-$Asset = "phlox-gw-windows-amd64.exe"
-$BaseURL = "https://github.com/robert-mcdermott/phlox-gw/releases/latest/download"
-
-Invoke-WebRequest "$BaseURL/$Asset" -OutFile $Asset
-Invoke-WebRequest "$BaseURL/checksums.txt" -OutFile checksums.txt
-
-$Expected = ((Select-String -Path checksums.txt -Pattern "  $Asset$").Line -split '\s+')[0]
-$Actual = (Get-FileHash -Algorithm SHA256 $Asset).Hash.ToLowerInvariant()
-if ($Actual -ne $Expected) { throw "Checksum verification failed" }
-
-& ".\$Asset" --version
+irm https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.ps1 | iex
 ```
 
-Use `phlox-gw-windows-arm64.exe` as `$Asset` on a Windows ARM64 system. The commands save
-the executable and `checksums.txt` in `$InstallDir`; they do not modify `PATH`, install a
-Windows service, create application data, or start the gateway. See [First Run](#first-run)
-for a recommended data directory and launch command.
+The installer:
 
-## Inspect the Shell Installer Before Running
+1. Detects the computer's CPU architecture, including on Windows ARM64 where Windows
+   PowerShell itself runs emulated.
+2. Downloads the matching raw binary and `checksums.txt` from the latest stable GitHub
+   Release.
+3. Verifies the binary's SHA-256 checksum, requiring exactly one matching entry.
+4. Runs the downloaded binary's `--version` check before anything is replaced.
+5. Installs it as `%LocalAppData%\Programs\Phlox-GW\phlox-gw.exe`.
+6. Adds that directory to your user `PATH`. Open a new terminal to use `phlox-gw`.
+
+It needs no administrator rights, installs no Windows service, creates no Phlox-GW
+application data, and does not start the gateway. A failed download or check never
+replaces a working copy.
+
+`irm ... | iex` reads the script into memory and runs it, so the PowerShell execution
+policy, which governs script files, does not apply.
+
+| | Installs to | `PATH` |
+| --- | --- | --- |
+| macOS, Linux, WSL | `$HOME/.local/bin/phlox-gw` | Left alone. The installer says what to add if the directory is not on it. |
+| Windows | `%LocalAppData%\Programs\Phlox-GW\phlox-gw.exe` | Added to your user `PATH`. Open a new terminal to use it. |
+
+## Inspect the Installer Before Running
 
 Piping a script directly to a shell is convenient, but some users and organizations
 require review before execution. Download and inspect the same installer first:
@@ -85,6 +85,14 @@ curl --proto '=https' --tlsv1.2 -fsSLo install-phlox-gw.sh \
 
 less install-phlox-gw.sh
 sh install-phlox-gw.sh
+```
+
+On Windows, download the script to a file, read it, and run the saved copy:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.ps1 -OutFile install-phlox-gw.ps1
+Get-Content install-phlox-gw.ps1
+powershell -ExecutionPolicy Bypass -File .\install-phlox-gw.ps1
 ```
 
 ## Installation Options
@@ -128,19 +136,33 @@ Never pipe the network response directly into `sudo sh`.
 
 ### Native Windows
 
-To install a specific Windows release instead of the latest stable release, use its tag in
-`$BaseURL`, then run the same download and verification commands shown above:
+Settings can be given as environment variables, which is what the piped form uses, or as
+parameters when the script is run from a file or a script block:
+
+| Environment variable | Parameter | Purpose |
+| --- | --- | --- |
+| `PHLOX_GW_VERSION` | `-Version` | A release tag such as `v0.2.0`. Defaults to the latest stable release. |
+| `PHLOX_GW_INSTALL_DIR` | `-InstallDir` | An absolute installation directory. Defaults to `%LocalAppData%\Programs\Phlox-GW`. |
+| `PHLOX_GW_NO_PATH_UPDATE` | `-NoPathUpdate` | Leave the user `PATH` alone. |
+| `PHLOX_GW_ARCH` | `-Architecture` | `amd64` or `arm64`, if detecting the CPU fails. |
+| `PHLOX_GW_REPOSITORY` | `-Repository` | `owner/repository`, to install from a fork's releases. |
+
+Install a specific release:
 
 ```powershell
-$Asset = "phlox-gw-windows-amd64.exe"
-$Version = "v0.2.0"
-$BaseURL = "https://github.com/robert-mcdermott/phlox-gw/releases/download/$Version"
+$env:PHLOX_GW_VERSION = 'v0.2.0'; irm https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.ps1 | iex
 ```
 
-Choose another user-writable installation directory by assigning a different path to
-`$InstallDir`. Administrator privileges are not required for a directory owned by the
-current user. If organizational policy requires a system-wide directory, open an elevated
-PowerShell session deliberately and review every command before running it.
+Pass parameters without saving the script:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.ps1))) -Version v0.2.0 -InstallDir "$HOME\bin" -NoPathUpdate
+```
+
+Administrator privileges are not required for a directory owned by the current user. If
+organizational policy requires a system-wide directory, open an elevated PowerShell
+session deliberately, pass that directory as `-InstallDir`, and add it to the machine
+`PATH` yourself: the installer only ever changes the user `PATH`.
 
 ## First Run
 
@@ -158,19 +180,18 @@ phlox-gw
 
 ### Native Windows
 
-The following example keeps application data separate from the executable installed by
-the recommended PowerShell workflow:
+The following example keeps application data separate from the installed executable. Run
+it in a terminal opened after the installer finished, so `phlox-gw` is on `PATH`:
 
 ```powershell
 $DataDir = Join-Path $env:LOCALAPPDATA "Phlox-GW"
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 Set-Location $DataDir
 
-& "$env:LOCALAPPDATA\Programs\Phlox-GW\phlox-gw-windows-amd64.exe"
+phlox-gw
 ```
 
-Use the ARM64 executable name in the final command on a Windows ARM64 system. Open
-`http://127.0.0.1:8080` after the gateway starts.
+Open `http://127.0.0.1:8080` after the gateway starts.
 
 The first start prints a one-time administrator password. Before shared or production
 use, configure a persistent `PHLOX_GW_DATA_DIR` and a stable high-entropy
@@ -180,8 +201,8 @@ use, configure a persistent `PHLOX_GW_DATA_DIR` and a stable high-entropy
 
 Direct binary links remain available in the [README](../README.md#manual-downloads) and on
 the [GitHub Releases page](https://github.com/robert-mcdermott/phlox-gw/releases). Manual
-installation is appropriate when organizational policy prohibits remote shell installers
-or scripted PowerShell downloads.
+installation is appropriate when organizational policy prohibits running remote
+installer scripts.
 
 Release binaries are not currently code-signed or notarized. Windows SmartScreen or
 macOS Gatekeeper may therefore require confirmation under your organization's security
@@ -189,11 +210,10 @@ policy. Build from source if unsigned binaries are not permitted in your environ
 
 ## Checksum And Provenance Scope
 
-The shell installer and documented PowerShell workflow verify the binary against
-`checksums.txt` from the same GitHub Release. This detects corruption, incomplete
-downloads, and a binary that does not match the published manifest. It does not protect
-against an attacker who can replace both the release asset and its checksum or alter the
-shell installer source.
+Both installers verify the binary against `checksums.txt` from the same GitHub Release.
+This detects corruption, incomplete downloads, and a binary that does not match the
+published manifest. It does not protect against an attacker who can replace both the
+release asset and its checksum or alter the installer source.
 
 For stronger supply-chain verification, future release automation should produce artifact
 attestations and use immutable GitHub Releases. Consumers with GitHub CLI can then verify
@@ -201,20 +221,20 @@ an attested binary with `gh attestation verify`.
 
 ## Upgrading
 
-On macOS, Linux, and WSL, running the shell installer again replaces the executable
-atomically but does not stop or restart a running service and does not modify application
-data. On Windows, stop Phlox-GW before replacing the executable, then rerun the PowerShell
-download and verification steps from the installation directory (by default,
-`$env:LOCALAPPDATA\Programs\Phlox-GW`); Windows may prevent overwriting a running
-executable.
+Running either installer again installs the latest release over the current one. Neither
+stops or restarts a running gateway, and neither modifies application data.
+
+On macOS, Linux, and WSL the executable is replaced atomically. On Windows a running
+program cannot be overwritten, so the installer renames the running executable aside and
+puts the new one in its place: the running gateway carries on with the old version until
+you restart it, and the next install removes the leftover file.
 
 Before an upgrade:
 
 1. Read the target release notes.
 2. Back up the SQLite or Postgres database.
 3. Stop the service if Phlox-GW is service-managed.
-4. Install the intended version using `PHLOX_GW_VERSION` with the shell installer or a
-   version-specific Windows `$BaseURL`.
+4. Install the intended version by setting `PHLOX_GW_VERSION` for either installer.
 5. Confirm the executable's `--version`, then restart the service and check `/health` and
    `/ready`.
 

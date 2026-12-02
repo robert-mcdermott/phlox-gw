@@ -12,7 +12,7 @@ Phlox-GW is a gateway and governance layer that sits between users, applications
 
 ## Download
 
-### Recommended for macOS and Linux
+### macOS, Linux, and WSL
 
 Install the latest stable release into `$HOME/.local/bin`:
 
@@ -37,13 +37,35 @@ less install-phlox-gw.sh
 sh install-phlox-gw.sh
 ```
 
+### Windows
+
+Install the latest stable release from PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.ps1 | iex
+```
+
+The installer picks the binary for this computer's CPU (x86-64 or ARM64), downloads it
+with `checksums.txt`, verifies SHA-256 and the binary's version, and installs it as
+`%LocalAppData%\Programs\Phlox-GW\phlox-gw.exe`. It adds that directory to your user
+`PATH`, so open a new terminal to use `phlox-gw`. It needs no administrator rights,
+creates no application data, and does not start the gateway.
+
+To inspect the installer before running it:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/robert-mcdermott/phlox-gw/main/install.ps1 -OutFile install-phlox-gw.ps1
+Get-Content install-phlox-gw.ps1
+powershell -ExecutionPolicy Bypass -File .\install-phlox-gw.ps1
+```
+
 See the [Installation Guide](docs/INSTALLING.md) for version pinning, custom installation
 directories, system-wide installation, checksum scope, first-run guidance, and upgrades.
 
 ### Manual downloads
 
-Direct downloads remain available for Windows, environments that prohibit remote shell
-installers, and users who prefer a manual installation. These links follow the latest
+Direct downloads remain available for environments that prohibit remote installer
+scripts and for users who prefer a manual installation. These links follow the latest
 non-prerelease GitHub Release, so they do not need to change for every new version.
 
 | Operating system | Architecture | Download |
@@ -589,6 +611,7 @@ cmd/phlox-gw/        Binary entry point
 embed.go            Go embed declaration for frontend/dist
 VERSION             Product version source used by development and release builds
 install.sh          Checksum-verifying macOS/Linux release installer
+install.ps1         Checksum-verifying Windows release installer
 internal/auth/       Password hashing, API key generation, and signed session tokens
 internal/config/     Environment and data path loading
 internal/httpapi/    Browser, admin, API key, provider, and gateway handlers
