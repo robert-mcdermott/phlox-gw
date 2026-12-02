@@ -141,7 +141,9 @@ Phlox-GW provides:
   LM Studio, and other compatible endpoints, including request/response translation to
   Anthropic-protocol and Bedrock routes.
 - Anthropic-compatible gateway endpoint support, including request/response translation
-  to OpenAI-compatible and Bedrock routes.
+  to OpenAI-compatible and Bedrock routes, and token counting for coding agents.
+- OpenAI-compatible embeddings with the same budgets, rate limits, guardrails, routing,
+  and cost accounting as chat.
 - AWS Bedrock access through OpenAI-compatible and Anthropic-compatible endpoints using
   Bedrock Converse and ConverseStream.
 - Azure support for both Azure OpenAI deployments and Claude models in Azure AI Foundry.

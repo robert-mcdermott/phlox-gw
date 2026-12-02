@@ -66,6 +66,13 @@ func (s *Server) callOpenAINonStreaming(parent context.Context, route store.Rout
 	if route.Provider.Type == "bedrock" {
 		return s.callBedrockOpenAINonStreaming(parent, route, raw, timeout)
 	}
+	return s.postOpenAIJSON(parent, route, openAIChatEndpoint(route.Provider, route.Model.ModelID), "chat.completions", raw, timeout)
+}
+
+// postOpenAIJSON sends one non-streaming JSON request to an OpenAI-protocol
+// provider, with the request's model replaced by the route's upstream model
+// ID, and returns the provider's answer. operation names the call in traces.
+func (s *Server) postOpenAIJSON(parent context.Context, route store.RoutedModel, endpoint, operation string, raw map[string]any, timeout time.Duration) upstreamResult {
 	attemptRaw := cloneJSONMap(raw)
 	attemptRaw["model"] = route.Model.ModelID
 	body, err := json.Marshal(attemptRaw)
@@ -74,8 +81,7 @@ func (s *Server) callOpenAINonStreaming(parent context.Context, route store.Rout
 	}
 	ctx, cancel := contextWithOptionalTimeout(parent, timeout)
 	defer cancel()
-	ctx, finishTrace := s.upstreamTrace(ctx, route, "openai", "chat.completions")
-	endpoint := openAIChatEndpoint(route.Provider, route.Model.ModelID)
+	ctx, finishTrace := s.upstreamTrace(ctx, route, "openai", operation)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		finishTrace(http.StatusInternalServerError, err.Error(), 0)

@@ -285,6 +285,14 @@ func openAIChatEndpoint(p store.Provider, upstreamModel string) string {
 	return base + "/chat/completions"
 }
 
+func openAIEmbeddingsEndpoint(p store.Provider, upstreamModel string) string {
+	base := strings.TrimRight(p.BaseURL, "/")
+	if p.Type == "azure-openai" {
+		return base + "/openai/deployments/" + urlpkg.PathEscape(upstreamModel) + "/embeddings?api-version=" + urlpkg.QueryEscape(azureAPIVersion(p))
+	}
+	return base + "/embeddings"
+}
+
 func anthropicMessagesEndpoint(p store.Provider) string {
 	return strings.TrimRight(p.BaseURL, "/") + "/v1/messages"
 }

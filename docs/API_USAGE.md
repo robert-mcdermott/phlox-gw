@@ -51,7 +51,9 @@ are configured, run `claude /logout` when you want it to use only the gateway AP
 | --- | --- | --- |
 | `GET` | `/v1/models` | List enabled models visible through the OpenAI-compatible surface. |
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat completions for OpenAI-compatible providers and Bedrock routes. |
+| `POST` | `/v1/embeddings` | OpenAI-compatible embeddings for models on OpenAI-compatible providers. |
 | `POST` | `/anthropic/v1/messages` | Anthropic-compatible messages for Anthropic-compatible providers, with streaming and non-streaming translation to OpenAI-compatible and Bedrock routes. |
+| `POST` | `/anthropic/v1/messages/count_tokens` | Input token count for an Anthropic Messages request, counted by the provider or estimated by the gateway. |
 | `GET` | `/api/health` | Unauthenticated process health check. |
 
 ## Model Names
@@ -195,6 +197,64 @@ events. When the selected route is backed by Bedrock, Phlox-GW translates Bedroc
 ConverseStream text and tool-use events to the same Anthropic event shape. Usage is
 captured from compatible stream usage events when present, with token estimates used when
 upstream providers omit streaming usage.
+
+## Counting Tokens
+
+`POST /anthropic/v1/messages/count_tokens` reports how many input tokens an Anthropic
+Messages request would use, without generating anything. Coding agents call it to size a
+prompt before sending it.
+
+```bash
+curl -sS http://127.0.0.1:8080/anthropic/v1/messages/count_tokens \
+  -H "x-api-key: pgw-sk-your-key" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "anthropic/claude-sonnet-5-5",
+    "messages": [
+      { "role": "user", "content": "Explain this gateway in one paragraph." }
+    ]
+  }'
+```
+
+```json
+{ "input_tokens": 17 }
+```
+
+The `X-Phlox-GW-Token-Count` response header says where the number came from:
+
+| Value | Meaning |
+| --- | --- |
+| `provider` | The route is on an Anthropic-compatible provider, which counted the request exactly. |
+| `estimated` | Phlox-GW estimated the count. This happens for routes on OpenAI-compatible and Bedrock providers, and when an Anthropic-compatible provider does not offer the endpoint or cannot be reached. |
+
+Counting is not written to the usage ledger and does not count against budgets or rate
+limits. The API key must be allowed to use the model, and input guardrails apply because
+the prompt is sent to the provider.
+
+## Embeddings
+
+`POST /v1/embeddings` accepts the OpenAI embeddings request shape and routes it to a model
+on an OpenAI-compatible provider, including Azure OpenAI deployments and Google Gemini.
+
+```bash
+curl -sS http://127.0.0.1:8080/v1/embeddings \
+  -H "Authorization: Bearer pgw-sk-your-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "openai/text-embedding-3-small",
+    "input": ["First passage to embed", "Second passage to embed"]
+  }'
+```
+
+Embedding requests pass through the same controls as chat requests: API key allowlists,
+budgets, RPM and TPM limits, input guardrails, fallback routes, retries, and provider
+health tracking. Usage is recorded in the ledger as input tokens priced at the model's
+input cost. When a provider returns no usage, the input is estimated so the request is
+not recorded as free.
+
+A model on an Anthropic-compatible or Bedrock provider returns `400`, because those
+protocols define no embeddings call that the gateway can translate to.
 
 ## Guardrails
 

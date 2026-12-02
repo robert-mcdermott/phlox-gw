@@ -10,6 +10,13 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ### Added
 
+- `POST /v1/embeddings` for models on OpenAI-compatible providers, including Azure OpenAI
+  and Google Gemini, with the same budgets, rate limits, guardrails, fallback routing, and
+  cost accounting as chat.
+- `POST /anthropic/v1/messages/count_tokens`, which coding agents call to size a prompt.
+  Routes on Anthropic-compatible providers are counted by the provider; other routes
+  return the gateway's estimate, marked by the `X-Phlox-GW-Token-Count` header.
+
 - `install.ps1`, a PowerShell installer for native Windows on x86-64 and ARM64. It
   verifies the SHA-256 checksum and the binary's version before installing to
   `%LocalAppData%\Programs\Phlox-GW`, adds that directory to the user `PATH`, and can
