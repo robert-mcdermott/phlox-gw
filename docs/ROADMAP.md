@@ -74,13 +74,16 @@
   the image and chart signed without a stored key, and build provenance attestations for
   the image and every binary.
 
+- [x] Dashboard Connect view: ready-to-copy settings for popular coding agents and SDKs,
+  filled in with the gateway address, the routes the signed-in user may call, and
+  optionally a newly created API key.
+
 ## Next
 
 - External secrets management (Vault and AWS Secrets Manager backends) for provider
   credentials.
-- Client setup helper for coding agents and SDK tools, delivered in stages:
-  - A dashboard "Connect" view that shows ready-to-copy settings for popular coding agents
-    and SDKs, filled in with the gateway URL and the routes the signed-in user may use.
+- Client setup helper for coding agents and SDK tools, building on the dashboard Connect
+  view and delivered in stages:
   - `phlox-gw` client subcommands, shipped in the same binary, that configure locally
     installed agents to use the gateway: a guided `configure`, per-agent launch wrappers,
     `status`, a `doctor` command that diagnoses a broken setup, `--dry-run` previews, and

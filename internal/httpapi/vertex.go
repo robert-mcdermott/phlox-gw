@@ -17,6 +17,7 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 
+	phloxgw "github.com/robert-mcdermott/phlox-gw"
 	"github.com/robert-mcdermott/phlox-gw/internal/store"
 )
 
@@ -127,10 +128,14 @@ func setAnthropicUpstreamModel(p store.Provider, raw map[string]any, modelID str
 	}
 }
 
+// upstreamUserAgent identifies the gateway and its version to providers.
+var upstreamUserAgent = "Phlox-GW/" + strings.TrimPrefix(phloxgw.Version(), "v")
+
 // sendUpstream adds the provider's credentials to a request and sends it. A
 // failure to obtain credentials is returned like a failure to connect, so
 // callers report it and routing can fail over to another provider.
 func (s *Server) sendUpstream(req *http.Request, p store.Provider) (*http.Response, error) {
+	req.Header.Set("User-Agent", upstreamUserAgent)
 	switch {
 	case isVertexProvider(p):
 		token, err := s.vertexAccessToken(p)

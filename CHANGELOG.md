@@ -10,6 +10,12 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ### Added
 
+- A Connect view in the dashboard that shows ready-to-copy settings for Claude Code,
+  Codex CLI, OpenCode, Aider, Cline, Continue, the OpenAI and Anthropic SDKs, and curl.
+  The settings are filled in with the gateway address, the selected route, and, if the
+  user enters or creates one, an API key. When the key has a model allowlist, only the
+  routes it may call are offered. Commands are available for macOS and Linux shells and
+  for Windows PowerShell.
 - The Helm chart is published with each release as an OCI artifact at
   `oci://ghcr.io/robert-mcdermott/charts/phlox-gw`, so it installs with
   `helm install ... --version X.Y.Z` and no checkout. The chart's version now equals the
@@ -19,6 +25,14 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
   release workflow without a stored key, and the image and every release binary carry a
   build provenance attestation. See "Verifying The Image And Chart" in
   `docs/CONTAINERS.md` and "Checksum And Provenance Scope" in `docs/INSTALLING.md`.
+
+### Fixed
+
+- A request to an unknown path or with an unsupported method under `/api`, `/v1`, or
+  `/anthropic` now returns a JSON `404` error. It previously returned the dashboard page
+  with status `200`, which scripts could take for success.
+- Requests to providers now send `User-Agent: Phlox-GW/<version>` with the running version
+  instead of a fixed `0.1`.
 
 ## [0.3.0] - 2026-12-02
 

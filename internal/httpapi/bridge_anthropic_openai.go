@@ -589,7 +589,6 @@ func (s *Server) proxyAnthropicViaOpenAIStream(w http.ResponseWriter, r *http.Re
 			return http.StatusInternalServerError, nil, err.Error()
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("User-Agent", "Phlox-GW/0.1")
 		resp, err = s.sendUpstream(req, route.Provider)
 		if err != nil {
 			finishTrace(http.StatusBadGateway, err.Error(), time.Since(start))
