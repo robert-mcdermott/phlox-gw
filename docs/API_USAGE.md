@@ -295,6 +295,11 @@ Set `"stream": true` to receive Responses streaming events (`response.created`,
 `response.output_text.delta`, `response.function_call_arguments.delta`,
 `response.completed`, and the rest of the text and function-call sequence).
 
+An administrator can instead have a provider's routes send Responses requests to the
+provider's own Responses API, which keeps what translation cannot carry; see
+[Sent To The Provider's Responses API](#sent-to-the-providers-responses-api) below. The
+rest of this section describes the default, translated behavior.
+
 What is supported:
 
 | Request feature | Behavior |
@@ -326,6 +331,27 @@ base_url = "http://127.0.0.1:8080/v1"
 env_key = "PHLOX_GW_API_KEY"
 wire_api = "responses"
 ```
+
+### Sent To The Provider's Responses API
+
+When a route's provider has its **Responses API** setting on "Send to the provider's
+Responses API", the gateway forwards the request instead of translating it, and returns
+the provider's response or event stream as it is. The differences from the table above:
+
+| Request feature | Behavior |
+| --- | --- |
+| Hosted tools such as web search, file search, and code interpreter | Forwarded. The provider runs them and bills them itself; the gateway accounts for tokens only. |
+| `reasoning` items and `include: ["reasoning.encrypted_content"]` | Forwarded in both directions. |
+| `previous_response_id`, `conversation` | Forwarded. They need the earlier response to have been stored, so send `"store": true` on the requests you intend to continue from. |
+| `store` | `false` unless the request sets it. |
+| `background` | Returns `400`. The gateway has no endpoint to fetch a response later. |
+| Any other field | Forwarded unchanged, so new provider features work without a gateway release. |
+| `model` in the response | The provider's model name, not the route name. |
+
+Only `POST /v1/responses` is served. Retrieving, cancelling, and deleting stored responses
+are not. Input and output guardrails, API key policy, budgets, rate limits, and usage
+accounting apply. Provider setup is described in the
+[Provider Setup Guide](PROVIDERS.md#responses-api).
 
 ## Counting Tokens
 

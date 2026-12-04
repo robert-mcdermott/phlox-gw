@@ -73,10 +73,12 @@
 - [x] Supply-chain evidence for releases: the Helm chart published as an OCI artifact,
   the image and chart signed without a stored key, and build provenance attestations for
   the image and every binary.
-
 - [x] Dashboard Connect view: ready-to-copy settings for popular coding agents and SDKs,
   filled in with the gateway address, the routes the signed-in user may call, and
   optionally a newly created API key.
+- [x] Native Responses API pass-through, set per provider, for providers that have a
+  Responses API of their own: hosted tools, reasoning items, and conversation state held
+  by the provider work, with the gateway's policy, guardrails, and accounting still applied.
 
 ## Next
 
@@ -95,8 +97,6 @@
     `usage` command that shows the user's spend against their budget.
   - Administrator-published defaults (enabled agents, default routes per agent) that the
     helper fetches from the gateway, so users supply only the gateway URL.
-- Native Responses API pass-through to providers that implement it, to keep hosted tools,
-  reasoning items, and server-side conversation state that translation cannot carry.
 - Embeddings for Bedrock and Vertex AI embedding models.
 
 ## Later

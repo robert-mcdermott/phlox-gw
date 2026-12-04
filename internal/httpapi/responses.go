@@ -24,9 +24,17 @@ import (
 // The endpoint is stateless: responses are not stored, so a request cannot
 // refer to an earlier one. Only function tools are supported; tools that
 // OpenAI runs on its own servers are dropped from the request.
+//
+// A route whose provider is set to serve the Responses API itself skips the
+// translation; see openAIResponsesNative.
 func (s *Server) openAIResponses(w http.ResponseWriter, r *http.Request, user store.User, key store.APIKey) {
 	_, raw, ok := readObjectBody(w, r, true)
 	if !ok {
+		return
+	}
+	modelName, _ := raw["model"].(string)
+	if plan, err := s.resolveRoutePlan(r.Context(), modelName); err == nil && responsesNative(plan.Candidates[0].Provider) {
+		s.openAIResponsesNative(w, r, user, key, raw, plan)
 		return
 	}
 	chatRaw, err := responsesRequestToChat(raw)

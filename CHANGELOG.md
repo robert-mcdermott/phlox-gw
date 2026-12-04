@@ -8,6 +8,12 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- The schema gains a `providers.responses_api` column when the gateway starts. In a
+  cluster, upgrade every node before setting a provider to send Responses requests
+  natively; a node on an older version ignores the setting and translates.
+
 ### Added
 
 - A Connect view in the dashboard that shows ready-to-copy settings for Claude Code,
@@ -32,6 +38,12 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
   and `--dry-run` previews round it out. See `docs/CLIENT_HELPER.md`.
 - `/v1/models` entries now include `phlox_display_name` and `phlox_context_window`, the
   route's display name and its context window in tokens (0 when none is on record).
+- Native Responses API pass-through. A new per-provider setting, **Responses API**, sends
+  `/v1/responses` requests for `openai` and `azure-openai` providers to the provider's own
+  Responses endpoint instead of translating them to chat completions. Hosted tools,
+  reasoning items, and `previous_response_id` then work. API key policy, budgets, rate
+  limits, guardrails, and usage accounting still apply. The default is unchanged: requests
+  are translated. See "Responses API" in `docs/PROVIDERS.md`.
 
 ### Fixed
 

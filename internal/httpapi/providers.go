@@ -86,6 +86,7 @@ type providerInput struct {
 	APIKeyEnv          string `json:"api_key_env"`
 	AzureAPIVersion    string `json:"azure_api_version"`
 	BetaHeaderPrefixes string `json:"beta_header_prefixes"`
+	ResponsesAPI       string `json:"responses_api"`
 	AWSRegion          string `json:"aws_region"`
 	AWSAuthMethod      string `json:"aws_auth_method"`
 	AWSAccessKeyID     string `json:"aws_access_key_id"`
@@ -148,6 +149,7 @@ func normalizeProviderInput(req providerInput, isCreate bool) (store.Provider, s
 		APIKeyEnv:          strings.TrimSpace(req.APIKeyEnv),
 		AzureAPIVersion:    strings.TrimSpace(req.AzureAPIVersion),
 		BetaHeaderPrefixes: normalizeBetaPrefixes(req.BetaHeaderPrefixes),
+		ResponsesAPI:       strings.ToLower(strings.TrimSpace(req.ResponsesAPI)),
 		AWSRegion:          strings.TrimSpace(req.AWSRegion),
 		AWSAuthMethod:      strings.TrimSpace(req.AWSAuthMethod),
 		AWSAccessKeyID:     strings.TrimSpace(req.AWSAccessKeyID),
@@ -170,6 +172,17 @@ func normalizeProviderInput(req providerInput, isCreate bool) (store.Provider, s
 	if providerProtocol(p) != "anthropic" {
 		// Beta header filtering only applies to Anthropic-protocol upstreams.
 		p.BetaHeaderPrefixes = ""
+	}
+	switch p.ResponsesAPI {
+	case "", "translate":
+		p.ResponsesAPI = ""
+	case "native":
+	default:
+		return fail("responses_api must be native or translate")
+	}
+	if !providerCanServeResponses(p) {
+		// Only OpenAI-protocol providers can have a Responses API of their own.
+		p.ResponsesAPI = ""
 	}
 	secrets := store.ProviderSecretUpdate{APIKey: strings.TrimSpace(req.APIKey) != ""}
 	if isCreate && !secrets.APIKey {
@@ -258,6 +271,7 @@ func providerAuditDetails(p store.Provider, secrets store.ProviderSecretUpdate) 
 		"api_key_env":             p.APIKeyEnv,
 		"azure_api_version":       p.AzureAPIVersion,
 		"beta_header_prefixes":    p.BetaHeaderPrefixes,
+		"responses_api":           p.ResponsesAPI,
 		"direct_secret_updated":   secrets.APIKey,
 		"aws_region":              p.AWSRegion,
 		"aws_auth_method":         p.AWSAuthMethod,
