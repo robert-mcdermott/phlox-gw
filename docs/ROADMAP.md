@@ -70,15 +70,20 @@
 - [x] Signed configuration import: restore a gateway from its own export or promote
   configuration from a trusted gateway, with a preview of every change, merge and replace
   modes, and all-or-nothing application.
+- [x] Supply-chain evidence for releases: the Helm chart published as an OCI artifact,
+  the image and chart signed without a stored key, and build provenance attestations for
+  the image and every binary.
+
+- [x] Dashboard Connect view: ready-to-copy settings for popular coding agents and SDKs,
+  filled in with the gateway address, the routes the signed-in user may call, and
+  optionally a newly created API key.
 
 ## Next
 
 - External secrets management (Vault and AWS Secrets Manager backends) for provider
   credentials.
-- Publishing the Helm chart as an OCI artifact, and signed images with provenance.
-- Client setup helper for coding agents and SDK tools, delivered in stages:
-  - A dashboard "Connect" view that shows ready-to-copy settings for popular coding agents
-    and SDKs, filled in with the gateway URL and the routes the signed-in user may use.
+- Client setup helper for coding agents and SDK tools, building on the dashboard Connect
+  view and delivered in stages:
   - [x] `phlox-gw client` subcommands, shipped in the same binary, that connect locally
     installed agents to the gateway: a guided `configure`, `run` to start Claude Code,
     Codex CLI, or OpenCode through the gateway, `status`, a `doctor` command that

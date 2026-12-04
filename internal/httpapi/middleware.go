@@ -110,6 +110,11 @@ func (s *Server) requireAPIKey(next func(http.ResponseWriter, *http.Request, sto
 // styles allow 'unsafe-inline'; scripts do not.
 const dashboardCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
+// hasPathPrefix reports whether path is prefix itself or lies beneath it.
+func hasPathPrefix(path, prefix string) bool {
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
+}
+
 func isGatewayAPIPath(path string) bool {
 	return strings.HasPrefix(path, "/v1/") || strings.HasPrefix(path, "/anthropic/")
 }
@@ -130,7 +135,27 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// static serves the dashboard. It is also the fallback for every request that
+// matched no route, so API paths are answered in their API's error format
+// instead of with the dashboard page, which a script would take for success.
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
+	message := fmt.Sprintf("no API route for %s %s", r.Method, r.URL.Path)
+	switch {
+	case hasPathPrefix(r.URL.Path, "/api"):
+		respondError(w, http.StatusNotFound, message)
+		return
+	case hasPathPrefix(r.URL.Path, "/anthropic"):
+		respondJSON(w, http.StatusNotFound, map[string]any{"type": "error", "error": map[string]any{"type": "not_found_error", "message": message}})
+		return
+	case hasPathPrefix(r.URL.Path, "/v1"):
+		openAIError(w, http.StatusNotFound, message, "invalid_request_error")
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	path := strings.TrimPrefix(r.URL.Path, "/")
 	if path == "" {
 		path = "index.html"

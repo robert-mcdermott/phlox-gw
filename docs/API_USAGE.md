@@ -28,28 +28,85 @@ Authorization: Bearer pgw-sk-...
 Plaintext API keys are shown only once when minted or rotated. The database stores a hash
 and the key prefix for identification.
 
-## Claude Code
+## Connecting Coding Agents And SDKs
 
 The quickest way to connect Claude Code, Codex CLI, or OpenCode is the helper built into
 the binary, which checks the connection and starts the agent with the right settings:
 `phlox-gw client configure`, then `phlox-gw client run claude`. See
 [Connecting Coding Agents With `phlox-gw client`](CLIENT_HELPER.md).
 
-To set it up by hand, Claude Code can target Phlox-GW through the Anthropic-compatible
-endpoint:
+To set a client up by hand, the dashboard's **Connect** view shows ready-to-copy settings
+for Claude Code, Codex CLI, OpenCode, Aider, Cline, Continue, the OpenAI and Anthropic
+SDKs, and curl. Any signed-in user can open it. It fills the settings in with:
 
-```bash
-env \
-  ANTHROPIC_BASE_URL="http://127.0.0.1:8080/anthropic" \
-  ANTHROPIC_API_KEY="pgw-sk-your-key" \
-  ANTHROPIC_MODEL="glm-5.2:cloud" \
-  claude
+- the gateway address, which you can change if your tools reach the gateway through a
+  different host name than your browser does;
+- the route you pick from the routes you may call;
+- an API key, if you paste one or create one there. The key is kept only in the open
+  browser tab. Without a key, the settings show a placeholder.
+
+Commands are shown for macOS and Linux shells or for Windows PowerShell.
+
+What each client needs:
+
+| Client | Gateway API it calls | Base URL to give it |
+| --- | --- | --- |
+| Claude Code | Anthropic Messages | `http://127.0.0.1:8080/anthropic` |
+| Codex CLI | OpenAI Responses | `http://127.0.0.1:8080/v1` |
+| OpenCode, Aider, Cline, Continue | OpenAI chat completions | `http://127.0.0.1:8080/v1` |
+| OpenAI SDKs | OpenAI chat completions, Responses, embeddings | `http://127.0.0.1:8080/v1` |
+| Anthropic SDKs | Anthropic Messages | `http://127.0.0.1:8080/anthropic` |
+
+A route can be used from either API whatever provider it is on, because Phlox-GW
+translates requests, streaming, and tool calls between the protocols.
+
+### Claude Code
+
+Claude Code reads its gateway settings from environment variables, which can be kept in
+the `env` section of `~/.claude/settings.json`:
+
+```json
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:8080/anthropic",
+    "ANTHROPIC_AUTH_TOKEN": "pgw-sk-your-key",
+    "ANTHROPIC_MODEL": "coding/default",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "coding/default",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "coding/default",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "coding/default"
+  }
+}
 ```
 
-Claude Code uses streaming and tools during normal operation. For OpenAI-compatible
-routes, Phlox-GW translates Anthropic Messages requests and stream events to and from
-OpenAI chat completions. If Claude Code warns that both claude.ai and `ANTHROPIC_API_KEY`
-are configured, run `claude /logout` when you want it to use only the gateway API key.
+- `ANTHROPIC_AUTH_TOKEN` takes precedence over a saved Claude account sign-in. Run
+  `/status` inside Claude Code to confirm which address and credential it is using.
+- The three `ANTHROPIC_DEFAULT_*_MODEL` variables keep Claude Code's built-in model
+  aliases and its background tasks on gateway routes. Point
+  `ANTHROPIC_DEFAULT_HAIKU_MODEL` at a cheaper route to use it for background tasks.
+- Claude Code does not know the context window of a route name it does not recognize and
+  assumes a very large one. Set `CLAUDE_CODE_MAX_CONTEXT_TOKENS` to the model's window in
+  tokens. The Connect view adds it when the route has a context window configured in
+  `Admin -> Models`.
+
+### Codex CLI
+
+Codex calls the Responses API. Add the gateway as a model provider in
+`~/.codex/config.toml`, with the top-level keys above any `[section]`:
+
+```toml
+model = "coding/default"
+model_provider = "phlox-gw"
+
+[model_providers.phlox-gw]
+name = "Phlox-GW"
+base_url = "http://127.0.0.1:8080/v1"
+env_key = "PHLOX_GW_API_KEY"
+wire_api = "responses"
+```
+
+Codex reads the key from the `PHLOX_GW_API_KEY` environment variable, so the key is not
+stored in the file. It warns that it has no model metadata for the route, which is
+expected for a route name it does not know.
 
 ## Endpoints
 
@@ -363,7 +420,7 @@ does not persist it.
 | `401` | Missing, invalid, expired, or revoked API key. |
 | `402` | A user, department, or API-key budget is exhausted for a priced model. |
 | `403` | The key or user is not allowed to use the requested route. |
-| `404` | Unknown enabled model route, depending on endpoint and request shape. |
+| `404` | Unknown enabled model route, depending on endpoint and request shape. Also an unknown path or an unsupported method. |
 | `422` | Non-streaming provider output was blocked by a guardrail policy. |
 | `429` | Key, user, department, provider, or model rate limit exceeded. |
 | `502` | Upstream provider transport or gateway failure. |

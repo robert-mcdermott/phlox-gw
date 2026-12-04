@@ -10,6 +10,21 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ### Added
 
+- A Connect view in the dashboard that shows ready-to-copy settings for Claude Code,
+  Codex CLI, OpenCode, Aider, Cline, Continue, the OpenAI and Anthropic SDKs, and curl.
+  The settings are filled in with the gateway address, the selected route, and, if the
+  user enters or creates one, an API key. When the key has a model allowlist, only the
+  routes it may call are offered. Commands are available for macOS and Linux shells and
+  for Windows PowerShell.
+- The Helm chart is published with each release as an OCI artifact at
+  `oci://ghcr.io/robert-mcdermott/charts/phlox-gw`, so it installs with
+  `helm install ... --version X.Y.Z` and no checkout. The chart's version now equals the
+  release version without the leading `v`.
+- The chart's new `image.digest` value pins the image by digest instead of by tag.
+- Releases are verifiable. The container image and the Helm chart are signed by the
+  release workflow without a stored key, and the image and every release binary carry a
+  build provenance attestation. See "Verifying The Image And Chart" in
+  `docs/CONTAINERS.md` and "Checksum And Provenance Scope" in `docs/INSTALLING.md`.
 - `phlox-gw client` subcommands that connect coding agents on a developer's machine to a
   gateway. `configure` saves the gateway address, an API key, and a route after checking
   them against the gateway. `run` starts Claude Code, Codex CLI, or OpenCode through the
@@ -17,6 +32,14 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
   and `--dry-run` previews round it out. See `docs/CLIENT_HELPER.md`.
 - `/v1/models` entries now include `phlox_display_name` and `phlox_context_window`, the
   route's display name and its context window in tokens (0 when none is on record).
+
+### Fixed
+
+- A request to an unknown path or with an unsupported method under `/api`, `/v1`, or
+  `/anthropic` now returns a JSON `404` error. It previously returned the dashboard page
+  with status `200`, which scripts could take for success.
+- Requests to providers now send `User-Agent: Phlox-GW/<version>` with the running version
+  instead of a fixed `0.1`.
 
 ## [0.3.0] - 2026-12-02
 

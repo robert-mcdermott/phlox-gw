@@ -176,7 +176,6 @@ func (s *Server) runModelHealthCheck(parent context.Context, route store.RoutedM
 		if protocol == "anthropic" {
 			req.Header.Set("anthropic-version", "2023-06-01")
 		}
-		req.Header.Set("User-Agent", "Phlox-GW/0.1")
 
 		start := time.Now()
 		resp, err := s.sendUpstream(req, route.Provider)

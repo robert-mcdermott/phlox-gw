@@ -31,7 +31,6 @@ func (s *Server) callAnthropicNonStreaming(parent context.Context, route store.R
 		return upstreamResult{Route: route, Protocol: "anthropic", Status: http.StatusInternalServerError, ErrorText: err.Error()}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Phlox-GW/0.1")
 	version := inbound.Get("anthropic-version")
 	if version == "" {
 		version = "2023-06-01"
@@ -228,7 +227,6 @@ func (s *Server) proxyAnthropic(w http.ResponseWriter, r *http.Request, route st
 		return http.StatusInternalServerError, nil, err.Error()
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Phlox-GW/0.1")
 	version := r.Header.Get("anthropic-version")
 	if version == "" {
 		version = "2023-06-01"
@@ -276,7 +274,6 @@ func (s *Server) proxyAnthropicStream(w http.ResponseWriter, r *http.Request, ro
 		return http.StatusInternalServerError, nil, err.Error()
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Phlox-GW/0.1")
 	version := r.Header.Get("anthropic-version")
 	if version == "" {
 		version = "2023-06-01"
