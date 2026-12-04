@@ -8,6 +8,16 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Streamed answers on the Anthropic-compatible endpoint no longer begin with the model's
+  reasoning. For routes on OpenAI-compatible providers whose models report reasoning
+  separately, the reasoning text was sent as part of the answer, so clients such as Claude
+  Code displayed the model's working notes before its reply. Reasoning is now used as the
+  answer only when the model produces no other text and no tool call, in both streamed
+  and non-streamed responses. While a model is only reasoning, the stream carries
+  periodic `ping` events so that clients with an idle timeout keep waiting.
+
 ## [0.3.0] - 2026-12-02
 
 ### Upgrade notes
