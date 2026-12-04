@@ -66,6 +66,9 @@ jobs:
       - name: Check frontend source and dist parity
         run: git diff --exit-code -- frontend/dist
 
+      - name: Test frontend
+        run: npm test --prefix frontend
+
       - name: Vet Go code
         run: go vet ./...
 

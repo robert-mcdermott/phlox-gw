@@ -8,6 +8,15 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A Connect view in the dashboard that shows ready-to-copy settings for Claude Code,
+  Codex CLI, OpenCode, Aider, Cline, Continue, the OpenAI and Anthropic SDKs, and curl.
+  The settings are filled in with the gateway address, the selected route, and, if the
+  user enters or creates one, an API key. When the key has a model allowlist, only the
+  routes it may call are offered. Commands are available for macOS and Linux shells and
+  for Windows PowerShell.
+
 ## [0.3.0] - 2026-12-02
 
 ### Upgrade notes
