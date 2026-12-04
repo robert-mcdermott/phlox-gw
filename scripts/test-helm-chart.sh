@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Lints the Helm chart and renders it for each deployment mode, checking the
-# parts that matter for a working gateway and that bad values are rejected.
-# Requires helm 3.
+# Lints the Helm chart, renders it for each deployment mode, checking the
+# parts that matter for a working gateway and that bad values are rejected,
+# and packages it the way a release publishes it.
+# Requires helm 3 or newer.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -51,6 +52,9 @@ VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
 echo "==> Chart version matches VERSION"
 app_version="$(awk '$1 == "appVersion:" { gsub(/"/, "", $2); print $2 }' "$CHART/Chart.yaml")"
 [[ "$app_version" == "$VERSION" ]] || fail "Chart.yaml appVersion is $app_version but VERSION is $VERSION"
+chart_version="$(awk '$1 == "version:" { gsub(/"/, "", $2); print $2 }' "$CHART/Chart.yaml")"
+[[ "$chart_version" == "${VERSION#v}" ]] ||
+  fail "Chart.yaml version is $chart_version but VERSION is $VERSION; the chart version must be ${VERSION#v}"
 
 echo "==> Lint"
 helm lint "$CHART" "${SECRETS[@]}" >/dev/null || fail "helm lint reported problems"
@@ -112,5 +116,16 @@ must_fail "no secrets key" "secrets.secretsKey" --set secrets.sessionSecret=x
 must_fail "several replicas on sqlite" "cluster-postgres" "${SECRETS[@]}" --set replicaCount=2
 must_fail "postgres without a database URL" "secrets.databaseUrl" "${SECRETS[@]}" --set deploymentMode=single-postgres
 must_fail "unknown deployment mode" "deploymentMode must be one of" "${SECRETS[@]}" --set deploymentMode=sqlite
+
+echo "==> Package"
+helm package "$CHART" --destination "$WORK/package" >/dev/null || fail "helm package failed"
+PACKAGE="$WORK/package/phlox-gw-${VERSION#v}.tgz"
+[[ -s "$PACKAGE" ]] || fail "expected helm package to write $(basename "$PACKAGE")"
+helm show chart "$PACKAGE" > "$WORK/packaged-chart.yaml" || fail "the packaged chart could not be read"
+expect packaged-chart "^version: ${VERSION#v}\$"
+expect packaged-chart "^appVersion: \"?$VERSION\"?\$"
+helm template gw "$PACKAGE" --namespace llm "${SECRETS[@]}" > "$WORK/packaged.yaml" ||
+  fail "the packaged chart did not render"
+expect packaged "image: \"ghcr.io/robert-mcdermott/phlox-gw:$VERSION\""
 
 echo "Helm chart checks passed"
