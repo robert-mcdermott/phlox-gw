@@ -744,6 +744,42 @@ should remain visible so public expectations are accurate:
 - Google Vertex AI, the OpenAI Responses API, embeddings, official containers, Kubernetes
   packaging, and signed configuration import are not part of the initial release.
 
+## Release Candidate Validation: v0.4.0-rc.1
+
+`v0.4.0-rc.1` was published as a prerelease on 2026-12-04 (UTC) to run the release
+workflow's chart publishing, signing, attestation, and verification steps for the first
+time before v0.4.0.
+
+- Release: <https://github.com/robert-mcdermott/phlox-gw/releases/tag/v0.4.0-rc.1>
+- Tag commit: `a675d925`. All CI jobs passed on that commit before it was tagged.
+- Release workflow run: <https://github.com/robert-mcdermott/phlox-gw/actions/runs/47280344104>.
+  Every step passed, including the chart push, both signatures, both attestations, and the
+  workflow's own verification of them.
+
+Checks made after publication, from a machine not signed in to the registry:
+
+| Check | Result |
+| --- | --- |
+| Tag resolves to the approved commit | Pass |
+| All six assets download without authentication | Pass |
+| `checksums.txt` matches all five binaries | Pass |
+| `gh attestation verify` for all five binaries | Pass; built by `release.yml` at the tag |
+| `gh attestation verify` for the image | Pass |
+| `install.sh --version v0.4.0-rc.1` into a temporary directory | Pass; the binary reports `v0.4.0-rc.1` and the tag commit |
+| The default installer target stays on the stable release | Pass; `releases/latest` is v0.3.0 |
+| macOS ARM64 binary starts on a new database and serves the dashboard | Pass |
+| Container image pulls anonymously and reports its version | Pass |
+| Chart pulls anonymously; `version` and `appVersion` are correct | Pass |
+| The `latest` image tag did not move | Pass; same digest as `v0.3.0` |
+| Release page and documentation links open without authentication | Pass |
+
+Not covered by this validation:
+
+- `cosign verify` was not run outside the workflow. A signature bundle is attached to the
+  image and to the chart in the registry and is publicly readable.
+- `helm show chart` and a chart installation on a cluster were not run.
+- The Linux and Windows binaries were verified by checksum and attestation but not run.
+
 ## Current Working Tree Note
 
 The untracked paths noted during the original review were resolved on 2026-12-01:
