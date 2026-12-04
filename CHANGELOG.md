@@ -8,6 +8,14 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A request to an unknown path or with an unsupported method under `/api`, `/v1`, or
+  `/anthropic` now returns a JSON `404` error. It previously returned the dashboard page
+  with status `200`, which scripts could take for success.
+- Requests to providers now send `User-Agent: Phlox-GW/<version>` with the running version
+  instead of a fixed `0.1`.
+
 ## [0.3.0] - 2026-12-02
 
 ### Upgrade notes
