@@ -170,6 +170,9 @@ Phlox-GW provides:
   coding agents that use it instead of chat completions.
 - OpenAI-compatible embeddings with the same budgets, rate limits, guardrails, routing,
   and cost accounting as chat.
+- A built-in helper, `phlox-gw client`, that connects Claude Code, Codex CLI, and OpenCode
+  on a developer's machine to the gateway without editing their configuration, and
+  diagnoses a setup that is not working.
 - AWS Bedrock access through OpenAI-compatible and Anthropic-compatible endpoints using
   Bedrock Converse and ConverseStream.
 - Azure support for both Azure OpenAI deployments and Claude models in Azure AI Foundry.
@@ -626,6 +629,8 @@ draft pattern changes before saving.
   and the Helm chart.
 - [Provider Setup Guide](docs/PROVIDERS.md): field-by-field setup tables for every
   provider type.
+- [Connecting Coding Agents](docs/CLIENT_HELPER.md): the `phlox-gw client` commands that
+  start Claude Code, Codex CLI, and OpenCode through a gateway.
 - [API Usage](docs/API_USAGE.md): client endpoints, curl examples, streaming, errors, and
   integration notes.
 - [Design](docs/DESIGN.md): architecture and implementation decisions.

@@ -26,6 +26,8 @@ internal/httpapi/    All HTTP: admin API, auth, gateway endpoints, protocol brid
 internal/auth/       Password hashing, API key generation/hashing, signed session tokens
 internal/secrets/    Encryption of stored provider credentials and secrets-key loading
 internal/telemetry/  Prometheus metrics and OpenTelemetry tracing
+internal/clienthelper/  The "phlox-gw client" subcommands, which connect coding agents
+                     on a user's machine to a gateway. Uses none of the server packages.
 frontend/            Dashboard source (src/static) and built assets (dist/, embedded
                      into the binary via embed.go at the repo root)
 scripts/             Local run, release build, demo seeding, and installer,

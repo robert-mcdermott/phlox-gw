@@ -30,9 +30,14 @@ and the key prefix for identification.
 
 ## Connecting Coding Agents And SDKs
 
-The dashboard's **Connect** view shows ready-to-copy settings for Claude Code, Codex CLI,
-OpenCode, Aider, Cline, Continue, the OpenAI and Anthropic SDKs, and curl. Any signed-in
-user can open it. It fills the settings in with:
+The quickest way to connect Claude Code, Codex CLI, or OpenCode is the helper built into
+the binary, which checks the connection and starts the agent with the right settings:
+`phlox-gw client configure`, then `phlox-gw client run claude`. See
+[Connecting Coding Agents With `phlox-gw client`](CLIENT_HELPER.md).
+
+To set a client up by hand, the dashboard's **Connect** view shows ready-to-copy settings
+for Claude Code, Codex CLI, OpenCode, Aider, Cline, Continue, the OpenAI and Anthropic
+SDKs, and curl. Any signed-in user can open it. It fills the settings in with:
 
 - the gateway address, which you can change if your tools reach the gateway through a
   different host name than your browser does;
@@ -158,11 +163,20 @@ Successful response shape:
     {
       "id": "local-ollama/gemma4:31b-cloud",
       "object": "model",
-      "owned_by": "local-ollama"
+      "owned_by": "local-ollama",
+      "phlox_blocked": false,
+      "phlox_blocked_reason": "",
+      "phlox_display_name": "Gemma 4 31B",
+      "phlox_context_window": 128000
     }
   ]
 }
 ```
+
+The `phlox_` fields are additions to the OpenAI shape. `phlox_blocked` is true when the
+calling key cannot use the route right now, for example because of a budget or the key's
+model allowlist, and `phlox_blocked_reason` says why. `phlox_context_window` is the
+route's context window in tokens, or 0 when none is on record.
 
 ## OpenAI-Compatible Chat
 
