@@ -79,11 +79,11 @@
 - Client setup helper for coding agents and SDK tools, delivered in stages:
   - A dashboard "Connect" view that shows ready-to-copy settings for popular coding agents
     and SDKs, filled in with the gateway URL and the routes the signed-in user may use.
-  - `phlox-gw` client subcommands, shipped in the same binary, that configure locally
-    installed agents to use the gateway: a guided `configure`, per-agent launch wrappers,
-    `status`, a `doctor` command that diagnoses a broken setup, `--dry-run` previews, and
-    `revert`. Every managed file is backed up before it is changed, and the helper writes
-    its own settings files where an agent supports them instead of editing the user's.
+  - [x] `phlox-gw client` subcommands, shipped in the same binary, that connect locally
+    installed agents to the gateway: a guided `configure`, `run` to start Claude Code,
+    Codex CLI, or OpenCode through the gateway, `status`, a `doctor` command that
+    diagnoses a broken setup, `--dry-run` previews, and `revert`. The helper never edits
+    an agent's own configuration.
   - Browser sign-in from the helper to mint a user-owned API key without copy and paste,
     with the key stored in the operating system keychain where one is available.
   - Model discovery so each agent's model picker lists the routes the user can call, and a

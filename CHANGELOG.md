@@ -8,6 +8,16 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `phlox-gw client` subcommands that connect coding agents on a developer's machine to a
+  gateway. `configure` saves the gateway address, an API key, and a route after checking
+  them against the gateway. `run` starts Claude Code, Codex CLI, or OpenCode through the
+  gateway without editing the agent's own configuration. `status`, `doctor`, `revert`,
+  and `--dry-run` previews round it out. See `docs/CLIENT_HELPER.md`.
+- `/v1/models` entries now include `phlox_display_name` and `phlox_context_window`, the
+  route's display name and its context window in tokens (0 when none is on record).
+
 ## [0.3.0] - 2026-12-02
 
 ### Upgrade notes
