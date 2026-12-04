@@ -146,9 +146,13 @@ if ($Actual -ne $Expected) { throw "Checksum verification failed" }
 & ".\$Asset"
 ```
 
-Release binaries are not currently code-signed or notarized. macOS Gatekeeper or Windows
-SmartScreen may therefore require confirmation under your organization's security policy.
-Build from source if unsigned binaries are not permitted in your environment.
+Release binaries are not code-signed for Windows or notarized for macOS. macOS Gatekeeper
+or Windows SmartScreen may therefore require confirmation under your organization's
+security policy. Build from source if that is not permitted in your environment. Releases
+after v0.3.0 can be traced to the workflow run that built them: binaries carry a build
+provenance attestation, and the container image and Helm chart are signed. See
+[Checksum And Provenance Scope](docs/INSTALLING.md#checksum-and-provenance-scope) and
+[Verifying The Image And Chart](docs/CONTAINERS.md#verifying-the-image-and-chart).
 
 ## What It Does
 

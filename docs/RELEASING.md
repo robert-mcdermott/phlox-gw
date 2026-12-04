@@ -7,6 +7,8 @@ GitHub Actions process for future releases.
 GitHub Releases are based on Git tags. Each Phlox-GW release publishes five compiled
 binaries plus a SHA-256 checksum manifest. GitHub also generates source ZIP and tar
 archives automatically; those source archives are not substitutes for the platform
+binaries. The release workflow also publishes a container image and the Helm chart to the
+GitHub Container Registry, signs both, and records build provenance for the image and the
 binaries.
 
 Authoritative GitHub references:
@@ -41,8 +43,28 @@ above, verifies it against the release checksum manifest, and installs it under 
 canonical name `phlox-gw` or `phlox-gw.exe`. Because users run them from `main`, a change
 to either installer takes effect as soon as it merges, for every published release.
 
-The current binaries are not code-signed or notarized. Users downloading raw macOS or
-Linux binaries may need to make them executable with `chmod +x`.
+The binaries are not code-signed for Windows or notarized for macOS. Users downloading
+raw macOS or Linux binaries may need to make them executable with `chmod +x`.
+
+### Signatures And Provenance
+
+The release workflow produces evidence of where each artifact came from. None of it uses
+a stored signing key, so there is no key to create, protect, or rotate: the job obtains a
+short-lived certificate that names this repository's release workflow and the release
+tag, and each signature is recorded in a public transparency log.
+
+| Artifact | Evidence | Verified with |
+| --- | --- | --- |
+| Container image | Signature and build provenance attestation | `cosign verify`, `gh attestation verify` |
+| Helm chart | Signature | `cosign verify` |
+| Five binaries | Build provenance attestation | `gh attestation verify` |
+
+Everything is bound to an artifact's digest, so it stays valid when the `latest` image tag
+is later pointed at the same image. The commands users run are in
+[Verifying The Image And Chart](CONTAINERS.md#verifying-the-image-and-chart) and
+[Checksum And Provenance Scope](INSTALLING.md#checksum-and-provenance-scope). Only the
+release workflow can produce this evidence; artifacts built by hand through Path A have
+none.
 
 ## Common Preconditions
 
@@ -50,9 +72,10 @@ Complete these steps regardless of which publishing path is used:
 
 1. Merge the intended release changes into `main`.
 2. Confirm all required GitHub Actions jobs pass on the exact release commit.
-3. Update `VERSION` in a reviewed commit if the release version is changing, and set
-   `appVersion` in `deploy/helm/phlox-gw/Chart.yaml` to the same value. CI and the release
-   workflow fail if the two differ. Raise the chart's own `version` when the chart changed.
+3. Update `VERSION` in a reviewed commit if the release version is changing. In
+   `deploy/helm/phlox-gw/Chart.yaml`, set `appVersion` to the same value and `version` to
+   that value without the leading `v`: for `v0.4.0`, `appVersion: "v0.4.0"` and
+   `version: 0.4.0`. CI and the release workflow fail if either differs.
 4. Confirm the Go toolchain matches the exact version declared by `go.mod`.
 5. Complete the release-candidate checklist in `docs/RELEASE_PREFLIGHT.md`.
 6. Run `sh -n install.sh`, `bash -n scripts/test-install.sh`, and
@@ -75,7 +98,8 @@ The command must print nothing.
 Use this process as a documented emergency fallback when the tag-triggered release
 workflow is unavailable. Because that workflow is installed, pushing the
 tag creates the draft release automatically; do not also create a manual release for that
-tag.
+tag. A manual release has no container image, published chart, signatures, or provenance
+attestations, because only the workflow can produce them. Say so in its release notes.
 
 ### 1. Prepare A Clean Release Checkout
 
@@ -292,22 +316,43 @@ tag matching `v*` is pushed, and it performs these steps in order:
    marked `-dirty`.
 5. Builds the container image for `linux/amd64` and `linux/arm64`, pushes it to
    `ghcr.io/robert-mcdermott/phlox-gw:<tag>`, and runs `scripts/test-container.sh` against
-   the pushed image.
-6. Creates a **draft** GitHub Release with the five binaries, `checksums.txt`, and
-   generated notes.
+   the pushed image, pulled by digest.
+6. Packages the Helm chart, pushes it to
+   `oci://ghcr.io/robert-mcdermott/charts/phlox-gw` under the version without the leading
+   `v`, and reads it back from the registry.
+7. Signs the image and the chart by digest with Cosign.
+8. Records build provenance attestations for the image and for the five binaries listed
+   in `checksums.txt`.
+9. Verifies the signatures and attestations with the commands the documentation gives
+   users. If any of them fails, no draft is created.
+10. Creates a **draft** GitHub Release with the five binaries, `checksums.txt`, and
+    generated notes.
 
-The versioned image tag is public as soon as the tag is pushed, before the draft is
-reviewed. The `latest` image tag is different: `.github/workflows/image-latest.yml` moves
-it only when the release is published, and never for a prerelease. If a draft is
-abandoned, delete its versioned image from the package's page on GitHub.
+The versioned image tag and the chart version are public as soon as the tag is pushed,
+before the draft is reviewed. The `latest` image tag is different:
+`.github/workflows/image-latest.yml` moves it only when the release is published, and
+never for a prerelease. If a draft is abandoned, delete its versioned image and its chart
+version from the packages' pages on GitHub.
 
-The first time the workflow pushes the image, GitHub creates the container package as
-private. Open the package's settings once, change its visibility to public, and link it to
-this repository.
+The chart is a separate package from the image, named `charts/phlox-gw`. The first release
+that publishes it creates that package, and GitHub may create it as private. After that
+release's workflow finishes, open the package's settings, confirm its visibility is
+public, and confirm it is linked to this repository. Until it is public,
+`helm install oci://...` fails for everyone but the owner. This is needed once.
 
-Only the release job holds `contents: write` and `packages: write`. Keep the pinned `govulncheck` version in the
-release workflow and in `ci.yml` identical; Dependabot proposes GitHub Actions and Go module
-updates weekly through `.github/dependabot.yml`.
+Signing changes what a rerun does. Rerunning the workflow for the same tag builds the
+image again, which gives it a new digest, and signs that one. The earlier image keeps its
+signature but no tag points at it, so nothing more needs doing.
+
+Steps 6 onward cannot be tested without pushing a tag. Before the first stable release
+that includes a change to those steps, release a prerelease such as `v0.4.0-rc.1`, with
+`VERSION` and the chart set to it, and confirm the workflow completes; see the end of
+this guide for prerelease handling.
+
+Only the release job holds `contents: write`, `packages: write`, `id-token: write`, and
+`attestations: write`. Keep the pinned `govulncheck` version in the release workflow and
+in `ci.yml` identical; Dependabot proposes GitHub Actions and Go module updates weekly
+through `.github/dependabot.yml`.
 
 If the final release-creation command partially succeeds, inspect the existing draft and
 upload any missing assets or delete the incomplete draft before rerunning. Do not delete,
@@ -334,6 +379,8 @@ also state:
 - How the provider credential encryption key is created, and that it must be backed up
   separately from the database.
 - Whether macOS and Windows binaries are code-signed or notarized.
+- How to verify the image and chart signatures and the binaries' provenance attestations,
+  with the version filled into the commands.
 - Known limitations and deferred release blockers.
 - How to verify the downloaded binaries with `checksums.txt`.
 - Links to the operator, provider, API-usage, and security documentation.
@@ -350,9 +397,14 @@ After publication:
 6. Confirm the website does not link to a nonexistent platform or filename.
 7. Use `install.sh --version <tag>` with a temporary installation directory on available
    macOS and Linux runners, then confirm the installed binary's `--version` output.
-8. Record the release URL and final validation evidence in
+8. From a machine that is not signed in to the registry, run the `cosign verify` commands
+   for the image and the chart and `gh attestation verify` for one downloaded binary, as
+   written in the user documentation. Then confirm
+   `helm show chart oci://ghcr.io/robert-mcdermott/charts/phlox-gw --version <version>`
+   works without credentials.
+9. Record the release URL and final validation evidence in
    `docs/RELEASE_PREFLIGHT.md`.
-9. Announce the release only after these checks pass.
+10. Announce the release only after these checks pass.
 
 For a prerelease such as `v0.2.0-rc.1`, mark the GitHub Release as a prerelease and do not
 make it the latest stable release.
