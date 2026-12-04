@@ -91,7 +91,6 @@ func (s *Server) countTokensUpstream(parent context.Context, route store.RoutedM
 		return 0, nil, false
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Phlox-GW/0.1")
 	version := inbound.Get("anthropic-version")
 	if version == "" {
 		version = "2023-06-01"
