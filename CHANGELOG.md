@@ -8,6 +8,18 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The Helm chart is published with each release as an OCI artifact at
+  `oci://ghcr.io/robert-mcdermott/charts/phlox-gw`, so it installs with
+  `helm install ... --version X.Y.Z` and no checkout. The chart's version now equals the
+  release version without the leading `v`.
+- The chart's new `image.digest` value pins the image by digest instead of by tag.
+- Releases are verifiable. The container image and the Helm chart are signed by the
+  release workflow without a stored key, and the image and every release binary carry a
+  build provenance attestation. See "Verifying The Image And Chart" in
+  `docs/CONTAINERS.md` and "Checksum And Provenance Scope" in `docs/INSTALLING.md`.
+
 ## [0.3.0] - 2026-12-02
 
 ### Upgrade notes

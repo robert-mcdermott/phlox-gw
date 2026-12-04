@@ -28,6 +28,49 @@ The image serves plain HTTP. Put a TLS-terminating reverse proxy or ingress in f
 and set `PHLOX_GW_TRUSTED_PROXIES` to that proxy's address so audit and request logs record
 real client addresses.
 
+## Verifying The Image And Chart
+
+Releases after v0.3.0 sign the image and the Helm chart and record how the image was
+built. No signing key is involved: the release workflow signs with a short-lived
+certificate that names the workflow and the release tag, and the signature is recorded in
+a public transparency log. Verifying confirms that the release workflow in this
+repository produced the artifact, at that tag, and that it has not changed since.
+
+With [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or newer,
+check the image's signature. Replace `vX.Y.Z` in both places:
+
+```bash
+cosign verify ghcr.io/robert-mcdermott/phlox-gw:vX.Y.Z \
+  --certificate-identity "https://github.com/robert-mcdermott/phlox-gw/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+```
+
+The chart is signed the same way. Its version has no leading `v`, and the identity is the
+same as the image's:
+
+```bash
+cosign verify ghcr.io/robert-mcdermott/charts/phlox-gw:X.Y.Z \
+  --certificate-identity "https://github.com/robert-mcdermott/phlox-gw/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+```
+
+Both commands print the digest that was verified. A tag can be moved and a digest cannot,
+so to be sure that what you verified is what runs, deploy by that digest:
+`ghcr.io/robert-mcdermott/phlox-gw@sha256:...` with Docker or Podman, or
+`--set image.digest=sha256:...` with the chart.
+
+The image also carries a build provenance attestation, which records the source commit
+and the workflow run that built it. With the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify oci://ghcr.io/robert-mcdermott/phlox-gw:vX.Y.Z \
+  --repo robert-mcdermott/phlox-gw
+```
+
+The `latest` tag points at the same image as the newest release's tag, so it carries that
+release's signature and attestation. v0.3.0 itself was published before signing was added
+and has neither.
+
 ## Docker Or Podman
 
 ```bash

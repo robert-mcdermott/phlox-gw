@@ -110,6 +110,12 @@ refuse existing 'kind: Secret'
 refuse existing 'kind: PersistentVolumeClaim'
 refuse existing 'checksum/secret'
 
+echo "==> An image pinned by digest"
+DIGEST="sha256:0000000000000000000000000000000000000000000000000000000000000000"
+render digest "${SECRETS[@]}" --set image.digest="$DIGEST" --set image.tag=ignored
+expect digest "image: \"ghcr.io/robert-mcdermott/phlox-gw@$DIGEST\""
+refuse digest 'phlox-gw:ignored'
+
 echo "==> Values that cannot work are rejected"
 must_fail "no session secret" "secrets.sessionSecret" --set secrets.secretsKey=x
 must_fail "no secrets key" "secrets.secretsKey" --set secrets.sessionSecret=x
