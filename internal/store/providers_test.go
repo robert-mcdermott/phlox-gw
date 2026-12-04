@@ -162,3 +162,37 @@ func TestAzureProviderRoundTrip(t *testing.T) {
 		t.Fatalf("update lost fields: %#v", stored)
 	}
 }
+
+func TestProviderResponsesAPIRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+
+	provider := Provider{ID: "native", Name: "Native", Type: "openai", BaseURL: "https://api.example.com/v1", ResponsesAPI: "native", Enabled: true}
+	if err := s.CreateProvider(ctx, provider); err != nil {
+		t.Fatalf("CreateProvider: %v", err)
+	}
+	if err := s.CreateModel(ctx, Model{ID: "model_native", ProviderID: provider.ID, ModelID: "m", Route: "native/m", Enabled: true}); err != nil {
+		t.Fatalf("CreateModel: %v", err)
+	}
+	got, err := s.GetProvider(ctx, provider.ID)
+	if err != nil || got.ResponsesAPI != "native" {
+		t.Fatalf("GetProvider: %q, %v", got.ResponsesAPI, err)
+	}
+	// Requests are routed from this lookup, so it must carry the setting too.
+	routed, err := s.ResolveModel(ctx, "native/m")
+	if err != nil || routed.Provider.ResponsesAPI != "native" {
+		t.Fatalf("ResolveModel: %q, %v", routed.Provider.ResponsesAPI, err)
+	}
+
+	got.ResponsesAPI = ""
+	if err := s.UpdateProvider(ctx, got, ProviderSecretUpdate{}); err != nil {
+		t.Fatalf("UpdateProvider: %v", err)
+	}
+	if got, err = s.GetProvider(ctx, provider.ID); err != nil || got.ResponsesAPI != "" {
+		t.Fatalf("after update: %q, %v", got.ResponsesAPI, err)
+	}
+}

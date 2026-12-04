@@ -571,6 +571,9 @@ function adminContentView(usage) {
           <div class="form-grid" data-provider-group="azure-openai">
             <label class="form-field"><span>API version</span><input id="provider-azure-api-version" placeholder="blank uses 2024-10-21" /></label>
           </div>
+          <div class="form-grid" data-provider-group="responses-api">
+            <label class="form-field"><span>Responses API</span><select id="provider-responses-api"><option value="">Translate to chat completions</option><option value="native">Send to the provider's Responses API</option></select><small class="field-help">How requests to /v1/responses reach this provider. Translating works with any provider. Sending them on keeps hosted tools such as web search, reasoning items, and previous_response_id, and needs a provider that has a Responses API of its own.</small></label>
+          </div>
           <p class="field-help" data-provider-group="azure-anthropic-help">Base URL is the Foundry resource's Anthropic endpoint, e.g. https://myresource.services.ai.azure.com/anthropic. Claude deployments are called through the Anthropic Messages API (/v1/messages). Client anthropic-beta header values are filtered to a built-in allowlist of Foundry-supported features; unknown values would otherwise be rejected by Foundry with a 400.</p>
           <div class="form-grid" data-provider-group="anthropic-beta">
             <label class="form-field"><span>Beta header allowlist (optional)</span><textarea id="provider-beta-prefixes" placeholder="e.g.&#10;interleaved-thinking-&#10;fine-grained-tool-streaming-"></textarea><small class="field-help">One anthropic-beta prefix per line; overrides the built-in defaults for this provider. Use * to pass every value through unfiltered. Blank keeps the defaults.</small></label>
@@ -1166,6 +1169,9 @@ function providerRow(p) {
         </div>
         <div class="cell-stack" data-provider-group="azure-openai">
           <label class="mini-field"><span>API version</span><input data-provider-field="azure_api_version" value="${attr(p.azure_api_version)}" placeholder="blank uses 2024-10-21" /></label>
+        </div>
+        <div class="cell-stack" data-provider-group="responses-api">
+          <label class="mini-field"><span>Responses API</span><select data-provider-field="responses_api">${option('', 'Translate to chat', p.responses_api || '')}${option('native', 'Send to provider', p.responses_api || '')}</select></label>
         </div>
         <div class="cell-stack" data-provider-group="anthropic-beta">
           <label class="mini-field"><span>Beta allowlist</span><textarea data-provider-field="beta_header_prefixes" placeholder="blank uses built-in defaults">${esc(p.beta_header_prefixes || '')}</textarea></label>
@@ -1866,6 +1872,7 @@ function afterRender() {
         api_key: val('provider-api-key'),
         azure_api_version: val('provider-azure-api-version'),
         beta_header_prefixes: val('provider-beta-prefixes'),
+        responses_api: val('provider-responses-api'),
         aws_region: val('provider-aws-region'),
         aws_auth_method: val('provider-aws-auth') || 'chain',
         aws_access_key_id: val('provider-aws-access-key'),
@@ -2492,6 +2499,7 @@ function syncProviderGroups(scope, type, auth, gcpAuth) {
   show('vertex-service-account', vertex && gcpAuth === 'service_account');
   show('azure-openai', type === 'azure-openai');
   show('azure-openai-help', type === 'azure-openai');
+  show('responses-api', type === 'openai' || type === 'azure-openai');
   show('azure-anthropic-help', type === 'azure-anthropic');
   show('anthropic-beta', type === 'anthropic' || type === 'azure-anthropic' || type === 'vertex-anthropic');
   show('google-help', type === 'google');

@@ -163,7 +163,9 @@ Phlox-GW provides:
 - Anthropic-compatible gateway endpoint support, including request/response translation
   to OpenAI-compatible and Bedrock routes, and token counting for coding agents.
 - OpenAI Responses API support, translated to every provider type, for the SDKs and
-  coding agents that use it instead of chat completions.
+  coding agents that use it instead of chat completions. Providers with a Responses API
+  of their own can receive requests untranslated, which keeps hosted tools, reasoning
+  items, and provider-held conversation state.
 - OpenAI-compatible embeddings with the same budgets, rate limits, guardrails, routing,
   and cost accounting as chat.
 - AWS Bedrock access through OpenAI-compatible and Anthropic-compatible endpoints using

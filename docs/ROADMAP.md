@@ -70,6 +70,9 @@
 - [x] Signed configuration import: restore a gateway from its own export or promote
   configuration from a trusted gateway, with a preview of every change, merge and replace
   modes, and all-or-nothing application.
+- [x] Native Responses API pass-through, set per provider, for providers that have a
+  Responses API of their own: hosted tools, reasoning items, and conversation state held
+  by the provider work, with the gateway's policy, guardrails, and accounting still applied.
 
 ## Next
 
@@ -90,8 +93,6 @@
     `usage` command that shows the user's spend against their budget.
   - Administrator-published defaults (enabled agents, default routes per agent) that the
     helper fetches from the gateway, so users supply only the gateway URL.
-- Native Responses API pass-through to providers that implement it, to keep hosted tools,
-  reasoning items, and server-side conversation state that translation cannot carry.
 - Embeddings for Bedrock and Vertex AI embedding models.
 
 ## Later

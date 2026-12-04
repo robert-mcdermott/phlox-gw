@@ -465,6 +465,9 @@ func guardrailSkipStringKey(key string) bool {
 	switch strings.ToLower(key) {
 	case "id", "object", "model", "role", "type", "finish_reason", "stop_reason", "stop_sequence", "provider", "protocol":
 		return true
+	case "encrypted_content", "previous_response_id", "call_id", "item_id":
+		// Opaque values the provider issued and must receive back unchanged.
+		return true
 	default:
 		return false
 	}

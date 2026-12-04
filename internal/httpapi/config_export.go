@@ -66,6 +66,7 @@ type adminProviderConfigExport struct {
 	APIKeyEnv       string `json:"api_key_env,omitempty"`
 	AzureAPIVersion string `json:"azure_api_version,omitempty"`
 	BetaPrefixes    string `json:"beta_header_prefixes,omitempty"`
+	ResponsesAPI    string `json:"responses_api,omitempty"`
 	AWSRegion       string `json:"aws_region,omitempty"`
 	AWSAuthMethod   string `json:"aws_auth_method,omitempty"`
 	AWSAccessKeyID  string `json:"aws_access_key_id,omitempty"`
@@ -266,6 +267,7 @@ func exportProviders(providers []store.Provider) []adminProviderConfigExport {
 			APIKeyEnv:       p.APIKeyEnv,
 			AzureAPIVersion: p.AzureAPIVersion,
 			BetaPrefixes:    p.BetaHeaderPrefixes,
+			ResponsesAPI:    p.ResponsesAPI,
 			AWSRegion:       p.AWSRegion,
 			AWSAuthMethod:   p.AWSAuthMethod,
 			AWSAccessKeyID:  p.AWSAccessKeyID,
