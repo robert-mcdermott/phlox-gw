@@ -64,7 +64,7 @@ The repository-root `VERSION` file is the product-version source of truth. It co
 semantic version with a leading `v`, currently:
 
 ```text
-v0.4.0-rc.1
+v0.4.0
 ```
 
 Normal development builds embed that value. `scripts/build-release.sh` and
@@ -78,7 +78,7 @@ database:
 
 For a new release:
 
-1. Update `VERSION` to the intended version, for example `v0.3.0` or `v0.3.0-rc.1`.
+1. Update `VERSION` to the intended version, for example `v0.4.0` or `v0.4.0-rc.1`.
 2. Commit the version change with the release changes.
 3. Run the full release build.
 4. Execute a native artifact with `--version` and confirm version, commit, and build date.
@@ -1216,7 +1216,7 @@ Expected response:
 {
   "name": "phlox-gw",
   "status": "ok",
-  "version": "v0.3.0",
+  "version": "v0.4.0",
   "time": "2026-06-24T00:00:00Z"
 }
 ```
