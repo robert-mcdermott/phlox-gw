@@ -5,10 +5,10 @@ type: application
 # The chart is versioned with the gateway: its version is the repository's
 # VERSION file without the leading "v". Each release publishes the chart under
 # that version to oci://ghcr.io/robert-mcdermott/charts/phlox-gw.
-version: 0.3.0
+version: 0.4.0-rc.1
 # The Phlox-GW release this chart deploys by default. It must equal the
 # repository's VERSION file. CI checks both values.
-appVersion: "v0.3.0"
+appVersion: "v0.4.0-rc.1"
 home: https://github.com/robert-mcdermott/phlox-gw
 sources:
   - https://github.com/robert-mcdermott/phlox-gw

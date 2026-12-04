@@ -8,6 +8,8 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.4.0-rc.1] - 2026-12-03
+
 ### Upgrade notes
 
 - The schema gains a `providers.responses_api` column when the gateway starts. In a
@@ -231,7 +233,8 @@ Initial public release.
 - Signed configuration export, optional Postgres backend, and cluster mode.
 - Embedded admin dashboard in a single Go binary, with SQLite by default.
 
-[Unreleased]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.4.0-rc.1...HEAD
+[0.4.0-rc.1]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.3.0...v0.4.0-rc.1
 [0.3.0]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/robert-mcdermott/phlox-gw/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/robert-mcdermott/phlox-gw/releases/tag/v0.1.0

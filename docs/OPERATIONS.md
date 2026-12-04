@@ -64,7 +64,7 @@ The repository-root `VERSION` file is the product-version source of truth. It co
 semantic version with a leading `v`, currently:
 
 ```text
-v0.3.0
+v0.4.0-rc.1
 ```
 
 Normal development builds embed that value. `scripts/build-release.sh` and
