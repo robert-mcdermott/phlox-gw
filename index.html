@@ -554,9 +554,12 @@ footer{border-top:1px solid var(--border);padding:44px 0;background:var(--bg-sof
       <div class="card reveal"><div class="ico">🔒</div><h3>Credentials encrypted at rest</h3><p>Provider API keys and cloud credentials are encrypted with AES-256-GCM under a key kept outside the database, so a database copy or backup alone does not expose them. Key rotation is built in.</p></div>
       <div class="card reveal"><div class="ico">🧮</div><h3>Prompt-cache-aware billing</h3><p>Cached input and reasoning tokens are recorded separately for OpenAI-compatible, Anthropic, and Bedrock routes, and cached input is billed at cache rates — so coding-agent traffic is charged what the provider charges.</p></div>
       <div class="card reveal"><div class="ico">🧱</div><h3>Hardened admin console</h3><p>Dashboard sessions live in an HttpOnly cookie that page scripts cannot read, state-changing requests must be same-origin, and a Content Security Policy allows only the console’s own scripts.</p></div>
-      <div class="card reveal"><div class="ico">🧩</div><h3>The APIs your agents speak</h3><p>Chat completions, the Anthropic Messages API, the OpenAI Responses API, embeddings, and token counting — each with the same budgets, rate limits, guardrails, and cost accounting.</p></div>
+      <div class="card reveal"><div class="ico">🧩</div><h3>The APIs your agents speak</h3><p>Chat completions, the Anthropic Messages API, the OpenAI Responses API, embeddings (including embedding models on Bedrock and Vertex AI), and token counting — each with the same budgets, rate limits, guardrails, and cost accounting.</p></div>
       <div class="card reveal"><div class="ico">☁️</div><h3>Google Cloud without API keys</h3><p>Reach Gemini and Claude on Vertex AI with a service-account key, or with the identity already attached to your VM, Cloud Run service, or GKE workload. Access tokens are obtained and renewed for you.</p></div>
-      <div class="card reveal"><div class="ico">🚢</div><h3>Containers &amp; Kubernetes</h3><p>An official multi-architecture image on a distroless base that runs as a non-root user, a Docker Compose example, and a Helm chart for single-node and multi-replica deployments.</p></div>
+      <div class="card reveal"><div class="ico">🚢</div><h3>Containers &amp; Kubernetes</h3><p>An official multi-architecture image on a distroless base that runs as a non-root user, a Docker Compose example, and a Helm chart for single-node and multi-replica deployments, published as an OCI artifact so it installs without a checkout.</p></div>
+      <div class="card reveal"><div class="ico">🧰</div><h3>Coding agents, connected</h3><p><code>phlox-gw client</code> points Claude Code, Codex CLI, or OpenCode at the gateway and starts them, without editing the agent's own configuration. The dashboard's Connect view has ready-to-copy settings for other agents, SDKs, and curl.</p></div>
+      <div class="card reveal"><div class="ico">🔁</div><h3>Native Responses pass-through</h3><p>Send Responses API requests straight to OpenAI or Azure OpenAI, per provider, so hosted tools, reasoning items, and stored conversations work — with API key policy, budgets, rate limits, guardrails, and accounting still applied.</p></div>
+      <div class="card reveal"><div class="ico">✅</div><h3>Verifiable releases</h3><p>The container image and Helm chart are signed by the release workflow with no stored key, and the image and every binary carry a build provenance attestation that names the source commit and the workflow run that built them.</p></div>
     </div>
   </div>
 </section>
@@ -658,7 +661,7 @@ footer{border-top:1px solid var(--border);padding:44px 0;background:var(--bg-sof
     and rejected sampling parameters) are detected and retried automatically, so old clients keep working with new models.</p>
 
     <div class="grid reveal" style="max-width:1020px;margin:48px auto 0">
-      <div class="card"><div class="ico">🤖</div><h3>Claude Code, governed</h3><p>Point Claude Code at the gateway with one <code>ANTHROPIC_BASE_URL</code> — and route it to Claude, GPT, Bedrock, or a local model. Streaming and tool use are fully translated, and <code>anthropic-beta</code> headers are filtered per provider so strict endpoints like Azure AI Foundry don't reject requests.</p></div>
+      <div class="card"><div class="ico">🤖</div><h3>Claude Code, governed</h3><p>Point Claude Code at the gateway with one <code>ANTHROPIC_BASE_URL</code>, or start it with <code>phlox-gw client run claude</code> — and route it to Claude, GPT, Bedrock, or a local model. Streaming and tool use are fully translated, and <code>anthropic-beta</code> headers are filtered per provider so strict endpoints like Azure AI Foundry don't reject requests.</p></div>
       <div class="card"><div class="ico">🗝️</div><h3>Bedrock, three ways</h3><p>Authenticate to AWS Bedrock with the SDK credential chain (SSO profiles, instance and task roles), stored access keys, or a Bedrock API key — per provider. No base URL to manage; just pick a region.</p></div>
       <div class="card"><div class="ico">🔌</div><h3>Drop-in for existing SDKs</h3><p>Any OpenAI or Anthropic SDK works by changing <code>base_url</code> and the API key. Model names are your stable route IDs, so swapping providers never touches application code.</p></div>
     </div>
@@ -806,7 +809,7 @@ footer{border-top:1px solid var(--border);padding:44px 0;background:var(--bg-sof
       <a href="https://github.com/robert-mcdermott/phlox-gw/blob/main/docs/INSTALLING.md" target="_blank" rel="noopener">Installation &amp; verification</a>
       <a href="https://github.com/robert-mcdermott/phlox-gw#quick-start-from-source" target="_blank" rel="noopener">Build from source</a>
     </div>
-    <p class="download-note reveal"><strong>Transparent by design:</strong> both installers verify the downloaded binary against the release checksum manifest, and both are plain scripts you can read before running them. Release binaries are not yet code-signed or notarized.</p>
+    <p class="download-note reveal"><strong>Transparent by design:</strong> both installers verify the downloaded binary against the release checksum manifest, and both are plain scripts you can read before running them. Every release binary carries a build provenance attestation, and the container image and Helm chart are signed. Release binaries are not yet code-signed or notarized for macOS or Windows.</p>
   </div>
 </section>
 
