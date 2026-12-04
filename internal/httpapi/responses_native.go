@@ -179,7 +179,6 @@ func (s *Server) proxyResponsesNativeStream(w http.ResponseWriter, r *http.Reque
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
-	req.Header.Set("User-Agent", "Phlox-GW/0.1")
 	resp, err := s.sendUpstream(req, route.Provider)
 	if err != nil {
 		finishTrace(http.StatusBadGateway, err.Error(), time.Since(start))

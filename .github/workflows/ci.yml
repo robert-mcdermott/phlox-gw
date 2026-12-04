@@ -66,6 +66,9 @@ jobs:
       - name: Check frontend source and dist parity
         run: git diff --exit-code -- frontend/dist
 
+      - name: Test frontend
+        run: npm test --prefix frontend
+
       - name: Vet Go code
         run: go vet ./...
 
@@ -118,6 +121,26 @@ jobs:
 
       - name: Install, upgrade, and reject bad input
         run: scripts/test-install.ps1
+
+  client-helper-windows:
+    name: Client helper (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # The helper starts agents differently on Windows, where a process
+      # cannot be replaced and agents are usually .cmd files.
+      - name: Test the client helper
+        run: go test ./internal/clienthelper/
 
   container:
     name: Container image and Helm chart

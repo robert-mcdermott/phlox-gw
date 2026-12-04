@@ -15,6 +15,7 @@ import (
 
 	phloxgw "github.com/robert-mcdermott/phlox-gw"
 	"github.com/robert-mcdermott/phlox-gw/internal/auth"
+	"github.com/robert-mcdermott/phlox-gw/internal/clienthelper"
 	"github.com/robert-mcdermott/phlox-gw/internal/config"
 	"github.com/robert-mcdermott/phlox-gw/internal/httpapi"
 	"github.com/robert-mcdermott/phlox-gw/internal/secrets"
@@ -25,6 +26,16 @@ import (
 func main() {
 	if printVersion(os.Args[1:], os.Stdout) {
 		return
+	}
+	// "phlox-gw client ..." configures coding agents on this machine to use a
+	// gateway. It does not start one and reads none of the server's settings.
+	if len(os.Args) > 1 && os.Args[1] == "client" {
+		rt, err := clienthelper.NewRuntime()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "phlox-gw client:", err)
+			os.Exit(1)
+		}
+		os.Exit(clienthelper.Main(os.Args[2:], rt))
 	}
 
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))

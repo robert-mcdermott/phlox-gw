@@ -2,10 +2,12 @@ apiVersion: v2
 name: phlox-gw
 description: Self-hosted enterprise LLM gateway with budgets, chargeback, guardrails, and an admin dashboard
 type: application
-# The chart version changes whenever the chart does.
-version: 0.1.0
+# The chart is versioned with the gateway: its version is the repository's
+# VERSION file without the leading "v". Each release publishes the chart under
+# that version to oci://ghcr.io/robert-mcdermott/charts/phlox-gw.
+version: 0.3.0
 # The Phlox-GW release this chart deploys by default. It must equal the
-# repository's VERSION file; CI checks that it does.
+# repository's VERSION file. CI checks both values.
 appVersion: "v0.3.0"
 home: https://github.com/robert-mcdermott/phlox-gw
 sources:

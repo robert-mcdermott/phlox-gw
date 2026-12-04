@@ -208,9 +208,11 @@ the [GitHub Releases page](https://github.com/robert-mcdermott/phlox-gw/releases
 installation is appropriate when organizational policy prohibits running remote
 installer scripts.
 
-Release binaries are not currently code-signed or notarized. Windows SmartScreen or
-macOS Gatekeeper may therefore require confirmation under your organization's security
-policy. Build from source if unsigned binaries are not permitted in your environment.
+Release binaries are not code-signed for Windows or notarized for macOS. Windows
+SmartScreen or macOS Gatekeeper may therefore require confirmation under your
+organization's security policy. Build from source if that is not permitted in your
+environment. Where a binary came from can still be checked; see
+[Checksum And Provenance Scope](#checksum-and-provenance-scope).
 
 ## Checksum And Provenance Scope
 
@@ -219,9 +221,24 @@ This detects corruption, incomplete downloads, and a binary that does not match 
 published manifest. It does not protect against an attacker who can replace both the
 release asset and its checksum or alter the installer source.
 
-For stronger supply-chain verification, future release automation should produce artifact
-attestations and use immutable GitHub Releases. Consumers with GitHub CLI can then verify
-an attested binary with `gh attestation verify`.
+Releases after v0.3.0 also carry a build provenance attestation for every binary. It is
+made by the release workflow, signed without a stored key, and held by GitHub apart from
+the release's files, so replacing a release asset and its checksum does not produce a
+binary that verifies. With the [GitHub CLI](https://cli.github.com/), check a downloaded
+binary before running it:
+
+```bash
+gh attestation verify phlox-gw-linux-amd64 --repo robert-mcdermott/phlox-gw
+```
+
+The command succeeds only if that exact file was built by a workflow in this repository,
+and it prints the source commit and workflow run. Add
+`--signer-workflow robert-mcdermott/phlox-gw/.github/workflows/release.yml` to require
+the release workflow specifically. The installers do not run this check, because it needs
+the GitHub CLI; they verify the checksum only. v0.3.0 and earlier have no attestations.
+
+The container image and Helm chart are signed as well; see
+[Verifying The Image And Chart](CONTAINERS.md#verifying-the-image-and-chart).
 
 ## Upgrading
 
