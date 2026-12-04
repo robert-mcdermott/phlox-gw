@@ -196,6 +196,9 @@ Phlox-GW provides:
   and promotion between environments, without exporting secrets or user credentials.
   Imports are previewed before they are applied and accepted only from trusted signers.
 - A browser dashboard embedded into the same Go binary as the gateway API.
+- A Connect view in the dashboard with ready-to-copy settings for coding agents and SDKs,
+  including Claude Code, Codex CLI, OpenCode, Aider, Cline, and Continue, filled in with
+  the gateway address and the routes the signed-in user may call.
 - A SQLite database that can live next to the application binary or in a configured data
   directory.
 
