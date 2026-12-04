@@ -85,7 +85,7 @@ func TestEmbeddingsRejectsUnsupportedProviderAndBadRequests(t *testing.T) {
 	})
 
 	resp := jsonRequest(t, handler, http.MethodPost, "/v1/embeddings", key, embeddingsRequest("text"))
-	if resp.Code != http.StatusBadRequest || !strings.Contains(resp.Body.String(), "OpenAI-compatible") {
+	if resp.Code != http.StatusBadRequest || !strings.Contains(resp.Body.String(), "not supported for models on this provider type") {
 		t.Fatalf("anthropic route: status = %d body = %s", resp.Code, resp.Body.String())
 	}
 	resp = jsonRequest(t, handler, http.MethodPost, "/v1/embeddings", key, map[string]any{"model": "accounting/model"})

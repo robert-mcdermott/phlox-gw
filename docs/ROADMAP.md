@@ -55,6 +55,8 @@
   continues to read the shared ledger.
 - [x] `/v1/embeddings` gateway endpoint for OpenAI-compatible providers, with per-model
   pricing, budgets, rate limits, guardrails, and fallback routing.
+- [x] Embeddings for Bedrock and Vertex AI embedding models, translated from the same
+  `/v1/embeddings` request.
 - [x] Anthropic-compatible `count_tokens` endpoint, counted by the provider where it can
   be and estimated by the gateway otherwise.
 - [x] PowerShell installer for native Windows.
@@ -97,7 +99,6 @@
     `usage` command that shows the user's spend against their budget.
   - Administrator-published defaults (enabled agents, default routes per agent) that the
     helper fetches from the gateway, so users supply only the gateway URL.
-- Embeddings for Bedrock and Vertex AI embedding models.
 
 ## Later
 

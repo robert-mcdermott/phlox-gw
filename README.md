@@ -171,7 +171,8 @@ Phlox-GW provides:
   of their own can receive requests untranslated, which keeps hosted tools, reasoning
   items, and provider-held conversation state.
 - OpenAI-compatible embeddings with the same budgets, rate limits, guardrails, routing,
-  and cost accounting as chat.
+  and cost accounting as chat, including embedding models on AWS Bedrock and Google
+  Vertex AI.
 - A built-in helper, `phlox-gw client`, that connects Claude Code, Codex CLI, and OpenCode
   on a developer's machine to the gateway without editing their configuration, and
   diagnoses a setup that is not working.
