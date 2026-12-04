@@ -500,7 +500,6 @@ func (s *Server) proxyOpenAIViaAnthropicStream(w http.ResponseWriter, r *http.Re
 			return http.StatusInternalServerError, nil, err.Error()
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("User-Agent", "Phlox-GW/0.1")
 		req.Header.Set("anthropic-version", "2023-06-01")
 		s.setUpstreamAnthropicBetaHeader(req, route.Provider, r.Header)
 		resp, err = s.sendUpstream(req, route.Provider)

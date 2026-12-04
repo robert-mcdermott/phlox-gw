@@ -406,7 +406,7 @@ does not persist it.
 | `401` | Missing, invalid, expired, or revoked API key. |
 | `402` | A user, department, or API-key budget is exhausted for a priced model. |
 | `403` | The key or user is not allowed to use the requested route. |
-| `404` | Unknown enabled model route, depending on endpoint and request shape. |
+| `404` | Unknown enabled model route, depending on endpoint and request shape. Also an unknown path or an unsupported method. |
 | `422` | Non-streaming provider output was blocked by a guardrail policy. |
 | `429` | Key, user, department, provider, or model rate limit exceeded. |
 | `502` | Upstream provider transport or gateway failure. |
