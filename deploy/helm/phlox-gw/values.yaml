@@ -4,6 +4,9 @@ image:
   repository: ghcr.io/robert-mcdermott/phlox-gw
   # Defaults to the chart's appVersion.
   tag: ""
+  # Pins the image by content instead of by tag, for example the digest printed
+  # when verifying the image's signature: "sha256:...". When set, tag is ignored.
+  digest: ""
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []

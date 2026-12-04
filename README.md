@@ -146,9 +146,13 @@ if ($Actual -ne $Expected) { throw "Checksum verification failed" }
 & ".\$Asset"
 ```
 
-Release binaries are not currently code-signed or notarized. macOS Gatekeeper or Windows
-SmartScreen may therefore require confirmation under your organization's security policy.
-Build from source if unsigned binaries are not permitted in your environment.
+Release binaries are not code-signed for Windows or notarized for macOS. macOS Gatekeeper
+or Windows SmartScreen may therefore require confirmation under your organization's
+security policy. Build from source if that is not permitted in your environment. Releases
+after v0.3.0 can be traced to the workflow run that built them: binaries carry a build
+provenance attestation, and the container image and Helm chart are signed. See
+[Checksum And Provenance Scope](docs/INSTALLING.md#checksum-and-provenance-scope) and
+[Verifying The Image And Chart](docs/CONTAINERS.md#verifying-the-image-and-chart).
 
 ## What It Does
 
@@ -166,6 +170,9 @@ Phlox-GW provides:
   coding agents that use it instead of chat completions.
 - OpenAI-compatible embeddings with the same budgets, rate limits, guardrails, routing,
   and cost accounting as chat.
+- A built-in helper, `phlox-gw client`, that connects Claude Code, Codex CLI, and OpenCode
+  on a developer's machine to the gateway without editing their configuration, and
+  diagnoses a setup that is not working.
 - AWS Bedrock access through OpenAI-compatible and Anthropic-compatible endpoints using
   Bedrock Converse and ConverseStream.
 - Azure support for both Azure OpenAI deployments and Claude models in Azure AI Foundry.
@@ -196,6 +203,9 @@ Phlox-GW provides:
   and promotion between environments, without exporting secrets or user credentials.
   Imports are previewed before they are applied and accepted only from trusted signers.
 - A browser dashboard embedded into the same Go binary as the gateway API.
+- A Connect view in the dashboard with ready-to-copy settings for coding agents and SDKs,
+  including Claude Code, Codex CLI, OpenCode, Aider, Cline, and Continue, filled in with
+  the gateway address and the routes the signed-in user may call.
 - A SQLite database that can live next to the application binary or in a configured data
   directory.
 
@@ -619,6 +629,8 @@ draft pattern changes before saving.
   and the Helm chart.
 - [Provider Setup Guide](docs/PROVIDERS.md): field-by-field setup tables for every
   provider type.
+- [Connecting Coding Agents](docs/CLIENT_HELPER.md): the `phlox-gw client` commands that
+  start Claude Code, Codex CLI, and OpenCode through a gateway.
 - [API Usage](docs/API_USAGE.md): client endpoints, curl examples, streaming, errors, and
   integration notes.
 - [Design](docs/DESIGN.md): architecture and implementation decisions.

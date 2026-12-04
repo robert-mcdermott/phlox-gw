@@ -40,6 +40,11 @@ func (s *Server) openAIModels(w http.ResponseWriter, r *http.Request, user store
 			"owned_by":             m.ProviderID,
 			"phlox_blocked":        blocked,
 			"phlox_blocked_reason": reason,
+			// Clients that configure themselves from this list, such as
+			// "phlox-gw client", use these to label the route and to size
+			// their context. A window of 0 means none is on record.
+			"phlox_display_name":   m.DisplayName,
+			"phlox_context_window": m.ContextWindow,
 		})
 	}
 	respondJSON(w, http.StatusOK, map[string]any{"object": "list", "data": data})

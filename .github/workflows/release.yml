@@ -20,6 +20,10 @@ jobs:
     permissions:
       contents: write
       packages: write
+      # Signing and attestation are keyless: the job proves which workflow run
+      # it is with a short-lived OIDC token, and no signing key is stored.
+      id-token: write
+      attestations: write
     env:
       GOVULNCHECK_VERSION: v1.10.0
 
@@ -115,8 +119,10 @@ jobs:
       # The versioned tag is pushed here. The `latest` tag moves only when a
       # person publishes the draft release; see image-latest.yml.
       - name: Build and push the container image
+        id: image
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          metadata="${RUNNER_TEMP}/image-metadata.json"
           docker buildx create --use --name release-builder
           docker buildx build \
             --platform linux/amd64,linux/arm64 \
@@ -124,14 +130,111 @@ jobs:
             --build-arg COMMIT="${GITHUB_SHA::12}" \
             --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --tag "${image}:${GITHUB_REF_NAME}" \
+            --metadata-file "$metadata" \
             --push .
 
+          # Signatures and attestations are bound to the digest of the
+          # multi-platform image, never to the tag, which can be moved.
+          digest="$(jq -r '."containerimage.digest"' "$metadata")"
+          pushed="$(docker buildx imagetools inspect "${image}:${GITHUB_REF_NAME}" --format '{{json .Manifest}}' | jq -r .digest)"
+          echo "Built digest:  ${digest}"
+          echo "Pushed digest: ${pushed}"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$digest" == "$pushed" ]]
+          echo "name=${image}" >> "$GITHUB_OUTPUT"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
       - name: Verify the pushed container image
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}@${{ steps.image.outputs.digest }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME}"
-          docker pull "$image"
-          docker tag "$image" phlox-gw:release
+          docker pull "$IMAGE"
+          docker tag "$IMAGE" phlox-gw:release
           scripts/test-container.sh phlox-gw:release
+
+      - name: Package and push the Helm chart
+        id: chart
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          chart_version="${GITHUB_REF_NAME#v}"
+          repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
+          echo "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+
+          mkdir -p "${RUNNER_TEMP}/chart"
+          helm package deploy/helm/phlox-gw --destination "${RUNNER_TEMP}/chart"
+          package="${RUNNER_TEMP}/chart/phlox-gw-${chart_version}.tgz"
+          [[ -s "$package" ]]
+
+          # Helm 3 reports the pushed digest on stderr and Helm 4 on stdout.
+          output="$(helm push "$package" "oci://${repository}" 2>&1)"
+          echo "$output"
+          digest="$(printf '%s\n' "$output" | awk '$1 == "Digest:" { print $2 }')"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "name=${repository}/phlox-gw" >> "$GITHUB_OUTPUT"
+          echo "version=${chart_version}" >> "$GITHUB_OUTPUT"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the pushed Helm chart
+        env:
+          CHART: oci://${{ steps.chart.outputs.name }}
+          CHART_VERSION: ${{ steps.chart.outputs.version }}
+        run: |
+          helm show chart "$CHART" --version "$CHART_VERSION" | tee "${RUNNER_TEMP}/published-chart.yaml"
+          grep -Eq "^version: ${CHART_VERSION}\$" "${RUNNER_TEMP}/published-chart.yaml"
+          grep -Eq "^appVersion: \"?${GITHUB_REF_NAME}\"?\$" "${RUNNER_TEMP}/published-chart.yaml"
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      # The signing identity is this workflow at the release tag. The check
+      # keeps it equal to the identity the documentation tells users to verify.
+      - name: Sign the container image and the Helm chart
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}@${{ steps.image.outputs.digest }}
+          CHART: ${{ steps.chart.outputs.name }}@${{ steps.chart.outputs.digest }}
+        run: |
+          [[ "${GITHUB_WORKFLOW_REF}" == "${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/${GITHUB_REF_NAME}" ]]
+          cosign sign --yes "$IMAGE"
+          cosign sign --yes "$CHART"
+
+      - name: Attest the container image's build provenance
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+          # Storage records exist only for organization-owned repositories.
+          create-storage-record: false
+
+      - name: Attest the release binaries' build provenance
+        uses: actions/attest@v4
+        with:
+          subject-checksums: dist/checksums.txt
+
+      # These are the commands the documentation gives users. A release whose
+      # signatures or attestations do not verify never gets a draft.
+      - name: Verify signatures and attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.image.outputs.name }}
+          CHART: ${{ steps.chart.outputs.name }}
+          CHART_VERSION: ${{ steps.chart.outputs.version }}
+        run: |
+          identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/${GITHUB_REF_NAME}"
+          issuer="https://token.actions.githubusercontent.com"
+          signer="${GITHUB_REPOSITORY}/.github/workflows/release.yml"
+
+          cosign verify "${IMAGE}:${GITHUB_REF_NAME}" \
+            --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" > /dev/null
+          cosign verify "${CHART}:${CHART_VERSION}" \
+            --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" > /dev/null
+
+          gh attestation verify "oci://${IMAGE}:${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" --signer-workflow "$signer"
+          for binary in dist/phlox-gw-*; do
+            gh attestation verify "$binary" --repo "${GITHUB_REPOSITORY}" --signer-workflow "$signer"
+          done
 
       - name: Create draft GitHub Release
         env:

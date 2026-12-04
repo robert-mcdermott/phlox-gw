@@ -28,6 +28,49 @@ The image serves plain HTTP. Put a TLS-terminating reverse proxy or ingress in f
 and set `PHLOX_GW_TRUSTED_PROXIES` to that proxy's address so audit and request logs record
 real client addresses.
 
+## Verifying The Image And Chart
+
+Releases after v0.3.0 sign the image and the Helm chart and record how the image was
+built. No signing key is involved: the release workflow signs with a short-lived
+certificate that names the workflow and the release tag, and the signature is recorded in
+a public transparency log. Verifying confirms that the release workflow in this
+repository produced the artifact, at that tag, and that it has not changed since.
+
+With [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or newer,
+check the image's signature. Replace `vX.Y.Z` in both places:
+
+```bash
+cosign verify ghcr.io/robert-mcdermott/phlox-gw:vX.Y.Z \
+  --certificate-identity "https://github.com/robert-mcdermott/phlox-gw/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+```
+
+The chart is signed the same way. Its version has no leading `v`, and the identity is the
+same as the image's:
+
+```bash
+cosign verify ghcr.io/robert-mcdermott/charts/phlox-gw:X.Y.Z \
+  --certificate-identity "https://github.com/robert-mcdermott/phlox-gw/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+```
+
+Both commands print the digest that was verified. A tag can be moved and a digest cannot,
+so to be sure that what you verified is what runs, deploy by that digest:
+`ghcr.io/robert-mcdermott/phlox-gw@sha256:...` with Docker or Podman, or
+`--set image.digest=sha256:...` with the chart.
+
+The image also carries a build provenance attestation, which records the source commit
+and the workflow run that built it. With the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify oci://ghcr.io/robert-mcdermott/phlox-gw:vX.Y.Z \
+  --repo robert-mcdermott/phlox-gw
+```
+
+The `latest` tag points at the same image as the newest release's tag, so it carries that
+release's signature and attestation. v0.3.0 itself was published before signing was added
+and has neither.
+
 ## Docker Or Podman
 
 ```bash
@@ -137,8 +180,29 @@ restart, and stops cleanly. Set `CONTAINER_RUNTIME=podman` to use Podman.
 
 ## Kubernetes With Helm
 
-The chart is in [`deploy/helm/phlox-gw`](../deploy/helm/phlox-gw). Install it from a
-checkout of the release tag you want to run:
+Each release after v0.3.0 publishes the chart to the GitHub Container Registry, next to
+the image:
+
+```text
+oci://ghcr.io/robert-mcdermott/charts/phlox-gw
+```
+
+The chart's version is the release version without the leading `v`: release `vX.Y.Z` is
+chart version `X.Y.Z`, and it deploys image tag `vX.Y.Z` by default. Helm 3.8 or newer
+installs it directly, with nothing to add or clone first:
+
+```bash
+helm install phlox-gw oci://ghcr.io/robert-mcdermott/charts/phlox-gw \
+  --version X.Y.Z \
+  --namespace llm --create-namespace \
+  --set secrets.sessionSecret="$(openssl rand -base64 48)" \
+  --set secrets.secretsKey="$(openssl rand -base64 32)"
+```
+
+The examples below use `deploy/helm/phlox-gw`, the chart's path in a checkout of the
+repository. With the published chart, put
+`oci://ghcr.io/robert-mcdermott/charts/phlox-gw --version X.Y.Z` in its place. To run
+v0.3.0, or a chart you have changed, install from a checkout of the release tag:
 
 ```bash
 git clone --branch v0.3.0 https://github.com/robert-mcdermott/phlox-gw.git
@@ -260,8 +324,17 @@ resources, scheduling, metrics, and persistence.
 
 ### Upgrading
 
+With the published chart, name the new version:
+
 ```bash
-git fetch --tags && git checkout v0.3.1
+helm upgrade phlox-gw oci://ghcr.io/robert-mcdermott/charts/phlox-gw \
+  --version X.Y.Z --namespace llm --reuse-values
+```
+
+From a checkout, check out the new release tag first:
+
+```bash
+git fetch --tags && git checkout vX.Y.Z
 helm upgrade phlox-gw deploy/helm/phlox-gw --namespace llm --reuse-values
 ```
 
@@ -271,8 +344,8 @@ one replica, upgrade, and scale back up.
 
 ### Limitations
 
-- The chart is installed from the repository. It is not yet published to a chart
-  repository or as an OCI artifact.
+- The chart is published as an OCI artifact only. There is no classic `helm repo add`
+  chart repository.
 - In cluster mode each pod generates its own configuration-export signing key, so a
   signed export verifies only against, and can be imported only by, the pod that produced
   it. If you rely on signed exports, mount a shared key file with `extraVolumes` and

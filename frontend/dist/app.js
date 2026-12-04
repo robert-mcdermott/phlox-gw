@@ -46,6 +46,9 @@ const state = {
   chargeback: { month: '', report: null, loading: false, error: '', collapsed: {} },
   signingKey: null,
   configImport: { fileName: '', text: '', mode: 'merge', preview: null, result: null, error: '', busy: false },
+  // Connection details for the Connect view. They live in memory only; the
+  // API key in particular is never written to browser storage.
+  connect: { client: 'claude-code', url: '', route: '', key: '', shell: /win/i.test(navigator.platform || '') ? 'powershell' : 'posix', copied: '' },
   secret: '',
   error: '',
   notice: ''
@@ -322,6 +325,7 @@ function passwordChangeView() {
 function shell(content) {
   const tabs = [
     ['overview', 'Overview', 'grid'],
+    ['connect', 'Connect', 'plug'],
     ['keys', 'API Keys', 'key'],
     ['models', 'Models', 'cpu'],
     ['usage', 'Usage', 'chart'],
@@ -390,6 +394,7 @@ function render() {
     passwordChangeView();
     return;
   }
+  if (state.tab === 'connect') return shell(connectView());
   if (state.tab === 'keys') return shell(keysView());
   if (state.tab === 'models') return shell(modelsView());
   if (state.tab === 'usage') return shell(usageView());
@@ -418,6 +423,281 @@ function overviewView() {
       </table>
     </section>
   `;
+}
+
+// connectContext gathers what the Connect view's snippets are filled in with.
+function connectContext() {
+  const c = state.connect;
+  const origin = (c.url || window.location.origin).trim().replace(/\/+$/, '');
+  const key = c.key.trim();
+  const models = connectAllowedModels(key);
+  const route = models.some(m => m.route === c.route) ? c.route : (models[0]?.route || '');
+  return {
+    origin,
+    key,
+    model: route,
+    models: models.map(m => ({ route: m.route, name: m.display_name || m.route })),
+    contextWindow: models.find(m => m.route === route)?.context_window || 0,
+    shell: c.shell
+  };
+}
+
+// connectMatchedKey returns the signed-in user's key that a pasted secret
+// belongs to, recognized by its prefix.
+function connectMatchedKey(secret) {
+  if (!secret) return null;
+  return state.keys.find(k => k.is_active && k.prefix && secret.startsWith(k.prefix)) || null;
+}
+
+// connectAllowedModels lists the routes the entered key may call. A key
+// without a model allowlist, or no key at all, may call every enabled route.
+function connectAllowedModels(secret) {
+  const allowlist = String(connectMatchedKey(secret)?.model_allowlist || '').split(/[,\s]+/).filter(Boolean);
+  if (!allowlist.length) return state.models;
+  return state.models.filter(m => allowlist.includes(m.route) || allowlist.includes(m.model_id) || allowlist.includes(m.id));
+}
+
+function connectURLProblem(origin) {
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch (err) {
+    parsed = null;
+  }
+  if (!parsed || !/^https?:$/.test(parsed.protocol)) {
+    return { level: 'error', text: 'Enter the gateway address as a URL, for example https://gateway.example.com.' };
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) || parsed.hostname.endsWith('.localhost');
+  if (parsed.protocol === 'http:' && !local) {
+    return { level: 'warn', text: 'This address uses plain HTTP, so API keys sent to it can be read on the network. Use an HTTPS address for anything beyond local testing.' };
+  }
+  return null;
+}
+
+function connectView() {
+  const c = state.connect;
+  const ctx = connectContext();
+  const matched = connectMatchedKey(ctx.key);
+  const restricted = matched && ctx.models.length < state.models.length;
+  const groups = [['agent', 'Coding agents'], ['sdk', 'SDKs and other tools']];
+  return `
+    <section class="panel">
+      <div class="section-head">
+        <h3 class="section-title">${icon('plug', 'section-icon')}Connection details</h3>
+        <span>These fill in the settings below. Nothing on this page is saved.</span>
+      </div>
+      <div class="connect-form">
+        <label class="form-field">
+          <span>Gateway address</span>
+          <input id="connect-url" value="${attr(c.url || window.location.origin)}" spellcheck="false" autocomplete="off" />
+          <small class="field-help">The address your tools use to reach this gateway. Change it if they connect through a different host name.</small>
+        </label>
+        <label class="form-field">
+          <span>Model</span>
+          <select id="connect-model" ${ctx.models.length ? '' : 'disabled'}>
+            ${ctx.models.length ? ctx.models.map(m => option(m.route, m.name === m.route ? m.route : `${m.route} — ${m.name}`, ctx.model)).join('') : '<option>No models available</option>'}
+          </select>
+          <small class="field-help" id="connect-model-help">${esc(connectModelHelp(matched, restricted))}</small>
+        </label>
+        <label class="form-field">
+          <span>API key</span>
+          <div class="connect-key-row">
+            <input id="connect-key" value="${attr(c.key)}" placeholder="${attr(CONNECT_PLACEHOLDER_KEY)}" spellcheck="false" autocomplete="off" />
+            <button class="btn" id="connect-create-key" type="button">Create a key</button>
+          </div>
+          <small class="field-help">Optional. Paste a key or create one to have it filled in. It stays in this browser tab and is cleared when you reload.</small>
+        </label>
+      </div>
+      <div id="connect-url-problem">${connectURLProblemHTML(ctx.origin)}</div>
+    </section>
+    <section class="panel">
+      <div class="section-head">
+        <h3>Choose a client</h3>
+        <div class="connect-shell" role="group" aria-label="Command format">
+          <button type="button" data-connect-shell="posix" class="${c.shell === 'posix' ? 'active' : ''}" aria-pressed="${c.shell === 'posix'}">macOS / Linux</button>
+          <button type="button" data-connect-shell="powershell" class="${c.shell === 'powershell' ? 'active' : ''}" aria-pressed="${c.shell === 'powershell'}">Windows PowerShell</button>
+        </div>
+      </div>
+      ${groups.map(([group, label]) => `
+        <div class="connect-group-label">${esc(label)}</div>
+        <div class="connect-clients">
+          ${CONNECT_CLIENTS.filter(client => client.group === group).map(client => `
+            <button type="button" class="connect-client ${c.client === client.id ? 'active' : ''}" data-connect-client="${attr(client.id)}" aria-pressed="${c.client === client.id}">
+              <strong>${esc(client.label)}</strong>
+              <small>${esc(client.summary)}</small>
+            </button>
+          `).join('')}
+        </div>
+      `).join('')}
+    </section>
+    <section class="panel" id="connect-guide">${connectGuideHTML(ctx)}</section>
+  `;
+}
+
+function connectModelHelp(matched, restricted) {
+  if (!state.models.length) return 'No models are enabled on this gateway yet.';
+  if (restricted) return `Showing only the routes that key "${matched.name}" is allowed to call.`;
+  return 'The route your tool sends as its model name.';
+}
+
+function connectURLProblemHTML(origin) {
+  const problem = connectURLProblem(origin);
+  return problem ? `<div class="connect-notice ${problem.level}">${esc(problem.text)}</div>` : '';
+}
+
+function connectGuideHTML(ctx) {
+  const client = CONNECT_CLIENTS.find(item => item.id === state.connect.client) || CONNECT_CLIENTS[0];
+  const guide = connectGuide(client.id, ctx);
+  return `
+    <div class="section-head">
+      <h3>${esc(client.label)}</h3>
+      <span>${esc(guide.surface)}</span>
+    </div>
+    ${ctx.model ? '' : '<div class="connect-notice warn">No model is available to fill in. The settings below use a placeholder route.</div>'}
+    <ol class="connect-steps">
+      ${guide.steps.map((step, index) => `
+        <li class="connect-step">
+          <div class="connect-step-head">
+            <div>
+              <strong>${esc(step.title)}</strong>
+              ${step.where ? `<span class="mono connect-where">${esc(step.where)}</span>` : ''}
+            </div>
+            ${step.code ? `<button class="btn connect-copy" type="button" data-connect-copy="${index}">${state.connect.copied === String(index) ? 'Copied' : 'Copy'}</button>` : ''}
+          </div>
+          ${step.text ? `<p>${esc(step.text)}</p>` : ''}
+          ${step.code ? `<pre class="code-block"><code>${esc(step.code)}</code></pre>` : ''}
+          ${step.fields ? `<table class="connect-fields"><tbody>${step.fields.map(([label, value], fieldIndex) => `
+            <tr><th>${esc(label)}</th><td class="mono">${esc(value)}</td><td><button class="btn connect-copy" type="button" data-connect-copy="${index}.${fieldIndex}">${state.connect.copied === `${index}.${fieldIndex}` ? 'Copied' : 'Copy'}</button></td></tr>
+          `).join('')}</tbody></table>` : ''}
+        </li>
+      `).join('')}
+    </ol>
+    ${guide.notes.length ? `<ul class="connect-notes">${guide.notes.map(note => `<li>${esc(note)}</li>`).join('')}</ul>` : ''}
+  `;
+}
+
+// connectCopyText returns the text behind a copy button: a step's code, or
+// one field of a step, addressed as "step" or "step.field".
+function connectCopyText(address) {
+  const client = CONNECT_CLIENTS.find(item => item.id === state.connect.client) || CONNECT_CLIENTS[0];
+  const [stepIndex, fieldIndex] = address.split('.').map(Number);
+  const step = connectGuide(client.id, connectContext()).steps[stepIndex];
+  if (!step) return '';
+  return fieldIndex === undefined ? step.code : step.fields[fieldIndex][1];
+}
+
+async function copyToClipboard(text) {
+  // The Clipboard API exists only on HTTPS and localhost pages.
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (err) {
+      // Fall through to the selection-based copy.
+    }
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.className = 'copy-scratch';
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch (err) {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
+// refreshConnectGuide redraws the parts of the Connect view that depend on
+// the form, without replacing the inputs the user is typing in.
+function refreshConnectGuide() {
+  const ctx = connectContext();
+  const guide = document.getElementById('connect-guide');
+  if (guide) guide.innerHTML = connectGuideHTML(ctx);
+  const problem = document.getElementById('connect-url-problem');
+  if (problem) problem.innerHTML = connectURLProblemHTML(ctx.origin);
+  wireConnectCopy();
+}
+
+function wireConnectCopy() {
+  document.querySelectorAll('[data-connect-copy]').forEach((btn) => {
+    btn.onclick = async () => {
+      const ok = await copyToClipboard(connectCopyText(btn.dataset.connectCopy));
+      if (!ok) {
+        // The browser refused clipboard access. Select the text instead, so
+        // the usual copy shortcut picks it up.
+        const target = btn.closest('tr')?.querySelector('td.mono') || btn.closest('.connect-step')?.querySelector('pre');
+        if (target) {
+          const range = document.createRange();
+          range.selectNodeContents(target);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        btn.textContent = 'Selected';
+        btn.title = 'Copying was blocked by the browser. The text is selected; press Ctrl+C or Cmd+C.';
+        return;
+      }
+      state.connect.copied = btn.dataset.connectCopy;
+      refreshConnectGuide();
+      setTimeout(() => {
+        if (state.connect.copied !== btn.dataset.connectCopy) return;
+        state.connect.copied = '';
+        if (state.tab === 'connect') refreshConnectGuide();
+      }, 1600);
+    };
+  });
+}
+
+function wireConnect() {
+  const url = document.getElementById('connect-url');
+  if (!url) return;
+  url.oninput = () => {
+    state.connect.url = url.value;
+    refreshConnectGuide();
+  };
+  const key = document.getElementById('connect-key');
+  key.oninput = () => {
+    state.connect.key = key.value;
+    refreshConnectGuide();
+  };
+  // A different key can change which routes are offered, so redraw the form.
+  key.onchange = () => render();
+  const model = document.getElementById('connect-model');
+  model.onchange = () => {
+    state.connect.route = model.value;
+    refreshConnectGuide();
+  };
+  document.getElementById('connect-create-key').onclick = async () => {
+    const client = CONNECT_CLIENTS.find(item => item.id === state.connect.client) || CONNECT_CLIENTS[0];
+    try {
+      const resp = await api('/api/api-keys', { method: 'POST', body: JSON.stringify({ name: `${client.label} (Connect)`, expires_at: '' }) });
+      state.connect.key = resp.key;
+      state.notice = 'API key created and filled in below. Copy the settings you need now; the key is not shown again after you leave or reload this page.';
+    } catch (err) {
+      state.error = err.message;
+    }
+    await refresh();
+  };
+  document.querySelectorAll('[data-connect-client]').forEach((btn) => {
+    btn.onclick = () => {
+      state.connect.client = btn.dataset.connectClient;
+      state.connect.copied = '';
+      render();
+    };
+  });
+  document.querySelectorAll('[data-connect-shell]').forEach((btn) => {
+    btn.onclick = () => {
+      state.connect.shell = btn.dataset.connectShell;
+      state.connect.copied = '';
+      render();
+    };
+  });
+  wireConnectCopy();
 }
 
 function keysView() {
@@ -1759,6 +2039,7 @@ function auditLogRows() {
 
 function afterRender() {
   wireCharts();
+  wireConnect();
   document.querySelectorAll('[data-theme-id]').forEach((btn) => {
     btn.onclick = () => {
       state.theme = applyTheme(btn.dataset.themeId);
@@ -2369,6 +2650,7 @@ render = function () {
 
 function icon(name, className = 'icon') {
   const paths = {
+    plug: '<path d="M9 2v6M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0V8Z"/><path d="M12 17v5"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     key: '<path d="M15 7.5a5 5 0 1 0-4.1 4.9L13 14.5V17h2.5v2.5H18V22h3v-3.2l-6-6"/><circle cx="7.5" cy="7.5" r="1.2"/>',
     cpu: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/>',
@@ -2617,7 +2899,7 @@ function applyTheme(id, persist = true) {
 }
 
 function titleForTab() {
-  return { overview: 'Gateway overview', keys: 'API keys', models: 'Model catalog', usage: 'Usage and cost', appearance: 'Appearance', admin: 'Administration' }[state.tab] || 'Gateway';
+  return { overview: 'Gateway overview', connect: 'Connect a client', keys: 'API keys', models: 'Model catalog', usage: 'Usage and cost', appearance: 'Appearance', admin: 'Administration' }[state.tab] || 'Gateway';
 }
 
 function productVersion() {
@@ -2627,6 +2909,7 @@ function productVersion() {
 function subtitleForTab() {
   return {
     overview: 'Provider-neutral access with cost and budget controls.',
+    connect: 'Ready-to-copy settings for coding agents, SDKs, and other tools.',
     keys: 'Mint and revoke user-owned keys for SDK access.',
     models: 'Enabled model routes and administrator-assigned pricing.',
     usage: 'Per-user tokens, request counts, and chargeback cost.',
