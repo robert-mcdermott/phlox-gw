@@ -8,6 +8,20 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Embeddings for models on AWS Bedrock and Google Vertex AI providers, through the same
+  `POST /v1/embeddings` request as other providers. Amazon Titan Text Embeddings and
+  Cohere Embed are supported on Bedrock; the text embedding models and the Gemini
+  embedding models on Vertex AI. The gateway splits a request into as many provider
+  calls as the model needs, supports `dimensions` and both encoding formats, and records
+  usage once per request. See "Embeddings" in `docs/API_USAGE.md`.
+
+### Changed
+
+- An embeddings request for a Bedrock or Vertex AI model no longer returns `400` for the
+  provider type. A model that is not an embedding model still returns `400`.
+
 ## [0.3.0] - 2026-12-02
 
 ### Upgrade notes

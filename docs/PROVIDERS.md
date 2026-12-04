@@ -275,10 +275,32 @@ Application Default Credentials.
   other Claude routes.
 - Token counting (`/anthropic/v1/messages/count_tokens`) is answered by Vertex AI in the
   locations that offer it and by the gateway's estimate elsewhere.
-- Embeddings are not yet supported on Vertex AI providers.
+- Embedding models on a `vertex` provider are served through `/v1/embeddings`. See
+  [Embedding Models](#embedding-models) below.
 - A credential problem, such as a deleted key or a missing role, is reported to the
   client as a provider error that names the cause, and counts against the provider's
   health like any other failed call.
+
+### Embedding Models
+
+Add an embedding model to a `vertex` provider like any other model, with the model name
+as the upstream model id. Clients call it through `/v1/embeddings`.
+
+| Model | How it is called | Notes |
+| --- | --- | --- |
+| `text-embedding-005`, `text-multilingual-embedding-002` | `predict` | Served from regions, not from `global`, `us`, or `eu`. |
+| `gemini-embedding-001` | `predict`, one input per call | Served from regions. |
+| `gemini-embedding-2` and later Gemini embedding models | `embedContent`, one input per call | Served from `global`, `us`, and `eu`. Does not take `task_type`; describe the task in the input text. |
+
+The locations are those in Google's documentation at the time of writing, and Google
+changes them. Because embedding models and chat models can be served from different
+locations, an embedding model may need a `vertex` provider of its own.
+
+Google bills the Gemini embedding models by token and the other text embedding models by
+character. The gateway records tokens for both, so for a character-billed model set the
+model's input price to a per-token figure that approximates your cost.
+
+See [Embeddings](API_USAGE.md#embeddings) for the request fields.
 
 ## AWS Bedrock
 
@@ -295,6 +317,19 @@ ConverseStream in the configured AWS region.
 Bedrock models are exposed through both the OpenAI-compatible `/v1/chat/completions`
 surface and the Anthropic-compatible `/anthropic/v1/messages` surface, with streaming,
 image input, and function tool-call translation where the selected model supports them.
+
+Embedding models are called with InvokeModel and exposed through `/v1/embeddings`:
+
+| Model | Upstream model id | Notes |
+| --- | --- | --- |
+| Amazon Titan Text Embeddings V2 | `amazon.titan-embed-text-v2:0` | `dimensions` may be 256, 512, or 1024. One input per call. |
+| Amazon Titan Embeddings G1 - Text | `amazon.titan-embed-text-v1` | One output size. One input per call. |
+| Cohere Embed v3 | `cohere.embed-english-v3`, `cohere.embed-multilingual-v3` | One output size. Long inputs are truncated by the model unless `truncate` says otherwise. |
+| Cohere Embed v4 | `cohere.embed-v4:0` or an inference profile such as `us.cohere.embed-v4:0` | `dimensions` may be 256, 512, 1024, or 1536. |
+
+Text input only. The credentials need permission for `bedrock:InvokeModel` on these
+models, in addition to what chat models need. See
+[Embeddings](API_USAGE.md#embeddings) for the request fields.
 
 ### Authentication Methods
 

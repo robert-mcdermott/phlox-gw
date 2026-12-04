@@ -165,7 +165,8 @@ Phlox-GW provides:
 - OpenAI Responses API support, translated to every provider type, for the SDKs and
   coding agents that use it instead of chat completions.
 - OpenAI-compatible embeddings with the same budgets, rate limits, guardrails, routing,
-  and cost accounting as chat.
+  and cost accounting as chat, including embedding models on AWS Bedrock and Google
+  Vertex AI.
 - AWS Bedrock access through OpenAI-compatible and Anthropic-compatible endpoints using
   Bedrock Converse and ConverseStream.
 - Azure support for both Azure OpenAI deployments and Claude models in Azure AI Foundry.

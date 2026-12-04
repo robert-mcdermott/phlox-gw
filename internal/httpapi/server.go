@@ -61,6 +61,12 @@ type BedrockConverseClient interface {
 	ConverseStream(context.Context, *bedrockruntime.ConverseStreamInput, ...func(*bedrockruntime.Options)) (BedrockConverseEventStream, error)
 }
 
+// BedrockInvokeClient is the part of a Bedrock client that embedding models
+// use. A client that does not implement it cannot serve embeddings.
+type BedrockInvokeClient interface {
+	InvokeModel(context.Context, *bedrockruntime.InvokeModelInput, ...func(*bedrockruntime.Options)) (*bedrockruntime.InvokeModelOutput, error)
+}
+
 type BedrockClientFactory func(context.Context, store.Provider) (BedrockConverseClient, error)
 
 type BedrockConverseEventStream interface {
@@ -75,6 +81,10 @@ type awsBedrockConverseClient struct {
 
 func (c awsBedrockConverseClient) Converse(ctx context.Context, input *bedrockruntime.ConverseInput, optFns ...func(*bedrockruntime.Options)) (*bedrockruntime.ConverseOutput, error) {
 	return c.client.Converse(ctx, input, optFns...)
+}
+
+func (c awsBedrockConverseClient) InvokeModel(ctx context.Context, input *bedrockruntime.InvokeModelInput, optFns ...func(*bedrockruntime.Options)) (*bedrockruntime.InvokeModelOutput, error) {
+	return c.client.InvokeModel(ctx, input, optFns...)
 }
 
 func (c awsBedrockConverseClient) ConverseStream(ctx context.Context, input *bedrockruntime.ConverseStreamInput, optFns ...func(*bedrockruntime.Options)) (BedrockConverseEventStream, error) {

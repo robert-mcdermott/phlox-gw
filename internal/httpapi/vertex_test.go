@@ -478,19 +478,6 @@ func TestVertexUsesApplicationDefaultCredentials(t *testing.T) {
 	}
 }
 
-func TestVertexEmbeddingsAreRejected(t *testing.T) {
-	upstream := &vertexUpstream{respond: func(r *http.Request, _ map[string]any) *http.Response {
-		t.Error("embeddings were sent to Vertex AI")
-		return upstreamResponse(r, "application/json", `{}`)
-	}}
-	handler, _, key := vertexGateway(t, vertexProvider(t, "vertex", "global"), "gemini-embedding-001", upstream)
-
-	resp := jsonRequest(t, handler, http.MethodPost, "/v1/embeddings", key, map[string]any{"model": "vertex/model", "input": "hello"})
-	if resp.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d body = %s", resp.Code, resp.Body.String())
-	}
-}
-
 func TestAdminVertexProviderSettings(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

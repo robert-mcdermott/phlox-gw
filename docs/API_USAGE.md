@@ -52,7 +52,7 @@ are configured, run `claude /logout` when you want it to use only the gateway AP
 | `GET` | `/v1/models` | List enabled models visible through the OpenAI-compatible surface. |
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat completions for OpenAI-compatible providers and Bedrock routes. |
 | `POST` | `/v1/responses` | OpenAI Responses API, stateless, translated to any provider type. |
-| `POST` | `/v1/embeddings` | OpenAI-compatible embeddings for models on OpenAI-compatible providers. |
+| `POST` | `/v1/embeddings` | OpenAI-compatible embeddings for models on OpenAI-compatible, Bedrock, and Vertex AI providers. |
 | `POST` | `/anthropic/v1/messages` | Anthropic-compatible messages for Anthropic-compatible providers, with streaming and non-streaming translation to OpenAI-compatible and Bedrock routes. |
 | `POST` | `/anthropic/v1/messages/count_tokens` | Input token count for an Anthropic Messages request, counted by the provider or estimated by the gateway. |
 | `GET` | `/api/health` | Unauthenticated process health check. |
@@ -291,9 +291,14 @@ the prompt is sent to the provider.
 
 ## Embeddings
 
-`POST /v1/embeddings` accepts the OpenAI embeddings request shape and routes it to a model
-on an OpenAI-compatible provider, including Azure OpenAI deployments and Google Gemini.
-Models on Vertex AI and Bedrock providers are not yet supported here.
+`POST /v1/embeddings` accepts the OpenAI embeddings request shape and routes it to an
+embedding model on any of these provider types:
+
+| Provider type | How the model is called |
+| --- | --- |
+| OpenAI-compatible, including Azure OpenAI and Google Gemini | The request is forwarded as it is. |
+| AWS Bedrock | Translated to the model's own request. Amazon Titan Text Embeddings and Cohere Embed models are supported. |
+| Google Vertex AI (`vertex`) | Translated to the model's own request. The text embedding models and the Gemini embedding models are supported. |
 
 ```bash
 curl -sS http://127.0.0.1:8080/v1/embeddings \
@@ -311,8 +316,51 @@ health tracking. Usage is recorded in the ledger as input tokens priced at the m
 input cost. When a provider returns no usage, the input is estimated so the request is
 not recorded as free.
 
-A model on an Anthropic-compatible or Bedrock provider returns `400`, because those
-protocols define no embeddings call that the gateway can translate to.
+A model on an Anthropic-compatible provider returns `400`, because that protocol defines
+no embeddings call.
+
+### Embedding Models On Bedrock And Vertex AI
+
+Clients use the same request for these models as for any other. The gateway builds the
+OpenAI response, including `usage`, from what the provider returns.
+
+| Request field | Behavior |
+| --- | --- |
+| `input` | A string or a list of up to 2,048 strings. Lists of token IDs return `400`; these models take text. |
+| `dimensions` | Sent to models that offer a choice of output size. Models with one output size return `400`. |
+| `encoding_format` | `float` and `base64` are both supported. OpenAI SDKs ask for `base64` by default. |
+| `input_type` | Optional, Cohere Embed models only: `search_document` (the default), `search_query`, `classification`, or `clustering`. |
+| `truncate` | Optional, Cohere Embed models only. Passed to the model. |
+| `task_type` | Optional, Vertex AI models called with `predict` only, for example `RETRIEVAL_DOCUMENT` or `RETRIEVAL_QUERY`. Without it, Vertex AI applies its own default. |
+
+`input_type` and `task_type` are not part of the OpenAI API. With an OpenAI SDK, send them
+through `extra_body`:
+
+```python
+client.embeddings.create(
+    model="bedrock/cohere-embed",
+    input=["How do I rotate an API key?"],
+    extra_body={"input_type": "search_query"},
+)
+```
+
+Some models take fewer inputs per call than a client may send. The gateway then makes
+several provider calls for one request, up to eight at a time, and returns the embeddings
+in input order:
+
+| Model | Inputs per provider call |
+| --- | --- |
+| Amazon Titan Text Embeddings | 1 |
+| Cohere Embed | 96 |
+| Vertex AI Gemini embedding models | 1 |
+| Vertex AI text embedding models | Up to 250, fewer when the texts are long |
+
+One request is one entry in the usage ledger and the request log, and counts once
+against requests-per-minute limits, however many provider calls it takes. If any
+provider call fails, the request fails with that call's status and message.
+
+Token counts come from the provider where it reports them. Cohere Embed models on Bedrock
+may not report one; the gateway then estimates the input.
 
 ## Guardrails
 

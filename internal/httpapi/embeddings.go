@@ -13,9 +13,9 @@ import (
 //
 // Embedding requests go through the same gates as chat requests: API key
 // policy, budgets, rate limits, input guardrails, health-aware routing with
-// fallbacks and retries, and the usage ledger. Only OpenAI-protocol providers
-// are supported, because that is the only protocol the gateway speaks that
-// defines an embeddings call.
+// fallbacks and retries, and the usage ledger. OpenAI-protocol providers get
+// the request as it is. Bedrock and Vertex AI embedding models are called in
+// their own formats; see embeddings_translate.go.
 func (s *Server) openAIEmbeddings(w http.ResponseWriter, r *http.Request, user store.User, key store.APIKey) {
 	_, raw, ok := readObjectBody(w, r, true)
 	if !ok {
@@ -44,7 +44,7 @@ func (s *Server) openAIEmbeddings(w http.ResponseWriter, r *http.Request, user s
 	candidates := plan.Candidates
 	route := candidates[0]
 	if !providerSupportsEmbeddings(route.Provider) {
-		openAIError(w, http.StatusBadRequest, "embeddings are supported only for models on OpenAI-compatible providers, not including Vertex AI", "invalid_request_error")
+		openAIError(w, http.StatusBadRequest, "embeddings are not supported for models on this provider type", "invalid_request_error")
 		return
 	}
 	if blocked, status, reason, typ := s.checkRouteAdmission(r.Context(), user, key, route); blocked {
@@ -57,8 +57,14 @@ func (s *Server) openAIEmbeddings(w http.ResponseWriter, r *http.Request, user s
 }
 
 func providerSupportsEmbeddings(p store.Provider) bool {
-	// Vertex AI's OpenAI-compatible endpoint is used for chat only.
-	return providerProtocol(p) == "openai" && p.Type != "vertex"
+	return providerProtocol(p) == "openai" || p.Type == "bedrock"
+}
+
+// providerTranslatesEmbeddings reports whether the provider's embedding
+// models are called in the provider's own format. Vertex AI's
+// OpenAI-compatible endpoint is used for chat only.
+func providerTranslatesEmbeddings(p store.Provider) bool {
+	return p.Type == "bedrock" || p.Type == "vertex"
 }
 
 // executeEmbeddingsPlan walks the route candidates the way executeOpenAIPlan
@@ -86,11 +92,16 @@ func (s *Server) executeEmbeddingsPlan(ctx context.Context, candidates []store.R
 		attempts := policy.RetryAttempts + 1
 		for attempt := 0; attempt < attempts; attempt++ {
 			attemptSeq++
-			endpoint := openAIEmbeddingsEndpoint(route.Provider, route.Model.ModelID)
-			result := s.postOpenAIJSON(ctx, route, endpoint, "embeddings", raw, policy.RequestTimeout)
+			var result upstreamResult
+			if providerTranslatesEmbeddings(route.Provider) {
+				result = s.callTranslatedEmbeddings(ctx, route, raw, policy.RequestTimeout)
+			} else {
+				endpoint := openAIEmbeddingsEndpoint(route.Provider, route.Model.ModelID)
+				result = s.postOpenAIJSON(ctx, route, endpoint, "embeddings", raw, policy.RequestTimeout)
+			}
 			s.recordProviderOutcome(ctx, route.Provider.ID, result.Status, result.ErrorText)
 			usage := embeddingsUsage(raw, result)
-			s.recordUsage(ctx, attemptRequestID(requestID, attemptSeq), user, key, route, "openai", usage, result.LatencyMS, result.Status, result.ErrorText, eventMeta)
+			s.recordUsage(ctx, attemptRequestID(requestID, attemptSeq), user, key, route, providerProtocol(route.Provider), usage, result.LatencyMS, result.Status, result.ErrorText, eventMeta)
 			last = result
 			if !providerStatusIsFailure(result.Status) {
 				return result
