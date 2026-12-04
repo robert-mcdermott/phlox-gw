@@ -96,6 +96,47 @@ sampling parameters that OpenAI clients often hardcode; when the upstream 400 na
 offending parameter, the gateway retries with it removed, so those clients keep working
 unchanged.
 
+### Responses API
+
+Requests to the gateway's `/v1/responses` endpoint reach a provider in one of two ways,
+chosen per provider with the **Responses API** setting. It is offered for the `openai` and
+`azure-openai` types.
+
+| Setting | What happens | Use it when |
+| --- | --- | --- |
+| Translate to chat completions (default) | The gateway converts the request to a chat completion and converts the answer back. | The provider has no Responses API, or you only need text, images, and function tools. Works with every provider. |
+| Send to the provider's Responses API (`native`) | The request is forwarded to the provider's own `/responses` endpoint and its answer is returned as it is. | The provider has a Responses API and clients need hosted tools such as web search, reasoning items, or `previous_response_id`. |
+
+OpenAI and Azure OpenAI have a Responses API. Among OpenAI-compatible services, check the
+service's documentation; recent Ollama releases have one. If the setting is `native` and
+the provider has no such endpoint, Responses requests to its routes fail with the
+provider's own error, usually a 404. Chat completions requests are not affected by the
+setting.
+
+The gateway sends to the base URL plus `/responses`. For Azure OpenAI it sends to
+`/openai/v1/responses` on the resource, with the deployment name as the model, and the
+API version setting is not used.
+
+What to know before turning it on:
+
+- **Stored responses.** Providers keep each response for a period unless told not to. The
+  gateway adds `"store": false` to requests that do not set `store`. A client that sets
+  `"store": true` gets it, which continuing a conversation with `previous_response_id`
+  requires. Stored responses live at the provider, under the provider credential, and
+  are not tied to a gateway user: anyone with a gateway key for the route who knows a
+  response ID can continue from it.
+- **Hosted tools are billed by the provider per call**, apart from tokens. The gateway
+  records and prices tokens only, so those charges do not appear in usage or count
+  toward budgets.
+- **Fallback.** A request in the provider's format can only go to other routes that are
+  also set to `native`. Fallback routes on providers that translate are skipped for
+  Responses requests.
+- **Not available.** Background responses (`"background": true`) return `400`, and the
+  endpoints for retrieving, cancelling, or deleting a stored response are not served.
+
+API key policy, budgets, rate limits, guardrails, usage accounting, and the request log
+apply as they do to chat completions.
+
 ## Azure OpenAI
 
 Azure exposes two different APIs, so Phlox-GW has two Azure provider types. This one is

@@ -43,6 +43,7 @@ go test -race ./...            # race detector (requires cgo)
 go vet ./...                   # must be clean
 gofmt -l .                     # must print nothing
 npm run build --prefix frontend   # rebuild dashboard assets after editing frontend/src
+npm test --prefix frontend        # dashboard tests (client settings shown in the Connect view)
 scripts/run-local.sh           # run a local gateway with a development data directory
 ```
 
@@ -66,7 +67,7 @@ Every pull request must pass these jobs:
 
 | Job | What it enforces |
 | --- | --- |
-| Quality | Toolchain version, `gofmt`, frontend source and `dist` parity, `go vet`, and `go test` |
+| Quality | Toolchain version, `gofmt`, frontend source and `dist` parity, frontend tests, `go vet`, and `go test` |
 | Race detector | `go test -race ./...` |
 | Vulnerability scan | `govulncheck` finds no reachable vulnerabilities |
 | Installer | `install.sh` works on Linux and macOS, and `install.ps1` works on Windows x86-64 and ARM64 under Windows PowerShell 5.1 and PowerShell 7 |

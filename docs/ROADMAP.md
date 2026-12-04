@@ -72,28 +72,33 @@
 - [x] Signed configuration import: restore a gateway from its own export or promote
   configuration from a trusted gateway, with a preview of every change, merge and replace
   modes, and all-or-nothing application.
+- [x] Supply-chain evidence for releases: the Helm chart published as an OCI artifact,
+  the image and chart signed without a stored key, and build provenance attestations for
+  the image and every binary.
+- [x] Dashboard Connect view: ready-to-copy settings for popular coding agents and SDKs,
+  filled in with the gateway address, the routes the signed-in user may call, and
+  optionally a newly created API key.
+- [x] Native Responses API pass-through, set per provider, for providers that have a
+  Responses API of their own: hosted tools, reasoning items, and conversation state held
+  by the provider work, with the gateway's policy, guardrails, and accounting still applied.
 
 ## Next
 
 - External secrets management (Vault and AWS Secrets Manager backends) for provider
   credentials.
-- Publishing the Helm chart as an OCI artifact, and signed images with provenance.
-- Client setup helper for coding agents and SDK tools, delivered in stages:
-  - A dashboard "Connect" view that shows ready-to-copy settings for popular coding agents
-    and SDKs, filled in with the gateway URL and the routes the signed-in user may use.
-  - `phlox-gw` client subcommands, shipped in the same binary, that configure locally
-    installed agents to use the gateway: a guided `configure`, per-agent launch wrappers,
-    `status`, a `doctor` command that diagnoses a broken setup, `--dry-run` previews, and
-    `revert`. Every managed file is backed up before it is changed, and the helper writes
-    its own settings files where an agent supports them instead of editing the user's.
+- Client setup helper for coding agents and SDK tools, building on the dashboard Connect
+  view and delivered in stages:
+  - [x] `phlox-gw client` subcommands, shipped in the same binary, that connect locally
+    installed agents to the gateway: a guided `configure`, `run` to start Claude Code,
+    Codex CLI, or OpenCode through the gateway, `status`, a `doctor` command that
+    diagnoses a broken setup, `--dry-run` previews, and `revert`. The helper never edits
+    an agent's own configuration.
   - Browser sign-in from the helper to mint a user-owned API key without copy and paste,
     with the key stored in the operating system keychain where one is available.
   - Model discovery so each agent's model picker lists the routes the user can call, and a
     `usage` command that shows the user's spend against their budget.
   - Administrator-published defaults (enabled agents, default routes per agent) that the
     helper fetches from the gateway, so users supply only the gateway URL.
-- Native Responses API pass-through to providers that implement it, to keep hosted tools,
-  reasoning items, and server-side conversation state that translation cannot carry.
 
 ## Later
 

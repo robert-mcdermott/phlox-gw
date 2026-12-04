@@ -1176,7 +1176,6 @@ func TestAnthropicMessagesStreamsOpenAICompatibleRoute(t *testing.T) {
 	for _, want := range []string{
 		"event: message_start",
 		`"text":"hello "`,
-		`"text":"thinking"`,
 		`"type":"text_delta"`,
 		`"type":"tool_use"`,
 		`"name":"Read"`,
@@ -1188,6 +1187,10 @@ func TestAnthropicMessagesStreamsOpenAICompatibleRoute(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("stream body missing %q: %s", want, body)
 		}
+	}
+	// The model's reasoning is not part of its answer.
+	if strings.Contains(body, "thinking") {
+		t.Fatalf("stream body carries the model's reasoning: %s", body)
 	}
 	usage, err := st.UsageForUser(ctx, user.ID)
 	if err != nil {

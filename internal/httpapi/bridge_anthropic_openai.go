@@ -419,14 +419,17 @@ func anthropicResponseFromOpenAI(route store.RoutedModel, body []byte) ([]byte, 
 		finishReason, _ = choice["finish_reason"].(string)
 	}
 	content := openAIContentToAnthropic(message["content"])
-	if anthropicTextContentEmpty(content) {
-		if reasoning, _ := firstPresent(message, "reasoning", "reasoning_content").(string); strings.TrimSpace(reasoning) != "" {
-			content = []map[string]any{{"type": "text", "text": reasoning}}
-		}
-	}
 	toolContent, err := openAIToolCallsToAnthropic(message["tool_calls"])
 	if err != nil {
 		return nil, err
+	}
+	// A model's reasoning is not part of its answer. It stands in for the
+	// answer only when the model produced nothing else, which some models do
+	// for short replies; the streaming path applies the same rule.
+	if anthropicTextContentEmpty(content) && len(toolContent) == 0 {
+		if reasoning, _ := firstPresent(message, "reasoning", "reasoning_content").(string); strings.TrimSpace(reasoning) != "" {
+			content = []map[string]any{{"type": "text", "text": reasoning}}
+		}
 	}
 	if len(toolContent) > 0 {
 		if anthropicTextContentEmpty(content) {
@@ -589,7 +592,6 @@ func (s *Server) proxyAnthropicViaOpenAIStream(w http.ResponseWriter, r *http.Re
 			return http.StatusInternalServerError, nil, err.Error()
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("User-Agent", "Phlox-GW/0.1")
 		resp, err = s.sendUpstream(req, route.Provider)
 		if err != nil {
 			finishTrace(http.StatusBadGateway, err.Error(), time.Since(start))
@@ -662,7 +664,21 @@ type anthropicOpenAIStreamState struct {
 	textStarted    bool
 	toolBlocks     map[int]*anthropicOpenAIStreamToolBlock
 	toolOrder      []int
+	// reasoning holds the model's reasoning text until it is known whether
+	// the model produces anything else; see writeReasoning.
+	reasoning strings.Builder
+	lastWrite time.Time
 }
+
+// Limits on reasoning held back from an Anthropic stream.
+const (
+	// maxHeldReasoningBytes bounds the memory one stream can hold.
+	maxHeldReasoningBytes = 1 << 20
+	// reasoningPingInterval is how often a ping is sent while a model is
+	// reasoning and nothing else is being written, so that clients and
+	// proxies with an idle timeout keep the stream open.
+	reasoningPingInterval = 10 * time.Second
+)
 
 func proxyOpenAIStreamAsAnthropic(w http.ResponseWriter, body io.Reader, route store.RoutedModel, fallbackInputTokens int, guardrails store.GuardrailPolicy) (tokenUsage, int64, error) {
 	state := &anthropicOpenAIStreamState{
@@ -746,8 +762,13 @@ func (s *anthropicOpenAIStreamState) writeOpenAIChunk(chunk map[string]any, stop
 			continue
 		}
 		delta, _ := choice["delta"].(map[string]any)
-		for _, text := range openAIStreamDeltaTextFragments(delta) {
+		for _, text := range openAIStreamDeltaFragments(delta, "content") {
 			if err := s.writeTextDelta(text); err != nil {
+				return err
+			}
+		}
+		for _, text := range openAIStreamDeltaFragments(delta, "reasoning", "reasoning_content") {
+			if err := s.writeReasoning(text); err != nil {
 				return err
 			}
 		}
@@ -761,9 +782,11 @@ func (s *anthropicOpenAIStreamState) writeOpenAIChunk(chunk map[string]any, stop
 	return nil
 }
 
-func openAIStreamDeltaTextFragments(delta map[string]any) []string {
+// openAIStreamDeltaFragments returns the text a stream delta carries under
+// the given keys.
+func openAIStreamDeltaFragments(delta map[string]any, keys ...string) []string {
 	fragments := make([]string, 0, 1)
-	for _, key := range []string{"content", "reasoning", "reasoning_content"} {
+	for _, key := range keys {
 		switch v := delta[key].(type) {
 		case string:
 			if v != "" {
@@ -782,6 +805,24 @@ func openAIStreamDeltaTextFragments(delta map[string]any) []string {
 		}
 	}
 	return fragments
+}
+
+// writeReasoning holds a piece of the model's reasoning instead of sending
+// it. Reasoning is not part of the answer, and sending it as text would put
+// the model's working notes in front of what the client displays. It is sent
+// by finish only if the model produced no text and no tool call, where it is
+// the only output there is.
+func (s *anthropicOpenAIStreamState) writeReasoning(text string) error {
+	if s.textStarted || len(s.toolOrder) > 0 {
+		return nil
+	}
+	if s.reasoning.Len()+len(text) <= maxHeldReasoningBytes {
+		s.reasoning.WriteString(text)
+	}
+	if time.Since(s.lastWrite) < reasoningPingInterval {
+		return nil
+	}
+	return s.writeEvent("ping", map[string]any{"type": "ping"})
 }
 
 func (s *anthropicOpenAIStreamState) writeTextDelta(text string) error {
@@ -895,6 +936,11 @@ func (s *anthropicOpenAIStreamState) writeToolInputDelta(block *anthropicOpenAIS
 }
 
 func (s *anthropicOpenAIStreamState) finish(stopReason string, outputTokens int) error {
+	if !s.textStarted && len(s.toolOrder) == 0 && strings.TrimSpace(s.reasoning.String()) != "" {
+		if err := s.writeTextDelta(s.reasoning.String()); err != nil {
+			return err
+		}
+	}
 	if s.textStarted {
 		if err := s.writeEvent("content_block_stop", map[string]any{"type": "content_block_stop", "index": s.textBlockIndex}); err != nil {
 			return err
@@ -938,6 +984,7 @@ func (s *anthropicOpenAIStreamState) writeEvent(event string, payload map[string
 	}
 	n, err := fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", event, body)
 	s.written += int64(n)
+	s.lastWrite = time.Now()
 	if s.flusher != nil {
 		s.flusher.Flush()
 	}

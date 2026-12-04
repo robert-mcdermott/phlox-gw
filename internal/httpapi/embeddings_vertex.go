@@ -150,7 +150,6 @@ func (s *Server) postVertexEmbeddings(ctx context.Context, p store.Provider, end
 		return &embeddingsFailure{Status: http.StatusInternalServerError, Message: err.Error()}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Phlox-GW/0.1")
 	resp, err := s.sendUpstream(req, p)
 	if err != nil {
 		return &embeddingsFailure{Status: http.StatusBadGateway, Message: err.Error()}

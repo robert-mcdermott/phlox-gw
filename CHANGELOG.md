@@ -8,8 +8,42 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- The schema gains a `providers.responses_api` column when the gateway starts. In a
+  cluster, upgrade every node before setting a provider to send Responses requests
+  natively; a node on an older version ignores the setting and translates.
+
 ### Added
 
+- A Connect view in the dashboard that shows ready-to-copy settings for Claude Code,
+  Codex CLI, OpenCode, Aider, Cline, Continue, the OpenAI and Anthropic SDKs, and curl.
+  The settings are filled in with the gateway address, the selected route, and, if the
+  user enters or creates one, an API key. When the key has a model allowlist, only the
+  routes it may call are offered. Commands are available for macOS and Linux shells and
+  for Windows PowerShell.
+- The Helm chart is published with each release as an OCI artifact at
+  `oci://ghcr.io/robert-mcdermott/charts/phlox-gw`, so it installs with
+  `helm install ... --version X.Y.Z` and no checkout. The chart's version now equals the
+  release version without the leading `v`.
+- The chart's new `image.digest` value pins the image by digest instead of by tag.
+- Releases are verifiable. The container image and the Helm chart are signed by the
+  release workflow without a stored key, and the image and every release binary carry a
+  build provenance attestation. See "Verifying The Image And Chart" in
+  `docs/CONTAINERS.md` and "Checksum And Provenance Scope" in `docs/INSTALLING.md`.
+- `phlox-gw client` subcommands that connect coding agents on a developer's machine to a
+  gateway. `configure` saves the gateway address, an API key, and a route after checking
+  them against the gateway. `run` starts Claude Code, Codex CLI, or OpenCode through the
+  gateway without editing the agent's own configuration. `status`, `doctor`, `revert`,
+  and `--dry-run` previews round it out. See `docs/CLIENT_HELPER.md`.
+- `/v1/models` entries now include `phlox_display_name` and `phlox_context_window`, the
+  route's display name and its context window in tokens (0 when none is on record).
+- Native Responses API pass-through. A new per-provider setting, **Responses API**, sends
+  `/v1/responses` requests for `openai` and `azure-openai` providers to the provider's own
+  Responses endpoint instead of translating them to chat completions. Hosted tools,
+  reasoning items, and `previous_response_id` then work. API key policy, budgets, rate
+  limits, guardrails, and usage accounting still apply. The default is unchanged: requests
+  are translated. See "Responses API" in `docs/PROVIDERS.md`.
 - Embeddings for models on AWS Bedrock and Google Vertex AI providers, through the same
   `POST /v1/embeddings` request as other providers. Amazon Titan Text Embeddings and
   Cohere Embed are supported on Bedrock; the text embedding models and the Gemini
@@ -21,6 +55,21 @@ All notable changes to Phlox-GW are recorded in this file. The format follows
 
 - An embeddings request for a Bedrock or Vertex AI model no longer returns `400` for the
   provider type. A model that is not an embedding model still returns `400`.
+
+### Fixed
+
+- A request to an unknown path or with an unsupported method under `/api`, `/v1`, or
+  `/anthropic` now returns a JSON `404` error. It previously returned the dashboard page
+  with status `200`, which scripts could take for success.
+- Requests to providers now send `User-Agent: Phlox-GW/<version>` with the running version
+  instead of a fixed `0.1`.
+- Streamed answers on the Anthropic-compatible endpoint no longer begin with the model's
+  reasoning. For routes on OpenAI-compatible providers whose models report reasoning
+  separately, the reasoning text was sent as part of the answer, so clients such as Claude
+  Code displayed the model's working notes before its reply. Reasoning is now used as the
+  answer only when the model produces no other text and no tool call, in both streamed
+  and non-streamed responses. While a model is only reasoning, the stream carries
+  periodic `ping` events so that clients with an idle timeout keep waiting.
 
 ## [0.3.0] - 2026-12-02
 

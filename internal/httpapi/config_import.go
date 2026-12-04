@@ -370,7 +370,7 @@ func planProviderImport(plan *configImportPlan, incoming []adminProviderConfigEx
 
 		input := providerInput{
 			ID: id, Name: item.Name, Type: item.Type, BaseURL: item.BaseURL, APIKeyEnv: item.APIKeyEnv,
-			AzureAPIVersion: item.AzureAPIVersion, BetaHeaderPrefixes: item.BetaPrefixes,
+			AzureAPIVersion: item.AzureAPIVersion, BetaHeaderPrefixes: item.BetaPrefixes, ResponsesAPI: item.ResponsesAPI,
 			AWSRegion: item.AWSRegion, AWSAuthMethod: item.AWSAuthMethod, AWSAccessKeyID: item.AWSAccessKeyID,
 			GCPProject: item.GCPProject, GCPLocation: item.GCPLocation, GCPAuthMethod: item.GCPAuthMethod,
 			Enabled: item.Enabled,
